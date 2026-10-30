@@ -19,6 +19,9 @@ export default async function Home() {
     supabase
       .from('tasks')
       .select('*')
+      // Manual order first; created_at only breaks ties for rows that predate
+      // the position migration.
+      .order('position', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false }),
     supabase
       .from('projects')

@@ -592,6 +592,7 @@ button {
 .task-row {
   display: grid;
   grid-template-columns: auto 1fr auto;
+  background: var(--bg-surface);
   align-items: start;
   gap: var(--sp-md);
   padding: var(--sp-md);
@@ -601,8 +602,99 @@ button {
 
 /* Rules between rows only, so the list reads as one block rather than a stack
    of separate cards. Adjacent 2px borders would double up to 4px. */
-.task-row + .task-row {
+.task-slot {
+  list-style: none;
+  position: relative;
+}
+
+.task-slot + .task-slot > .task-row {
   border-top: var(--stroke-width) solid var(--stroke);
+}
+
+/* --- Dragging ------------------------------------------------------------
+   Manual ordering, offered in All and project views only. Today is driven by
+   dates and Done is a record of what happened; hand-ordering either would be
+   meaningless and the drag would appear to fail when the view re-sorted. */
+
+.task-row[data-draggable='true'] {
+  grid-template-columns: auto auto 1fr auto;
+}
+
+/* The handle adds a column, so the in-place editor has one more to clear. */
+.task-row[data-draggable='true'] .task-editor {
+  grid-column: 3 / -1;
+}
+
+.drag-handle {
+  display: grid;
+  place-items: center;
+  padding: var(--sp-xs) 2px;
+  margin-top: 2px;
+  color: var(--text-chrome);
+  cursor: grab;
+  opacity: 0;
+  /* Without this the browser scrolls the page instead of starting a drag. */
+  touch-action: none;
+}
+
+.task-row:hover .drag-handle,
+.task-row:focus-within .drag-handle,
+.task-row[data-dragging='true'] .drag-handle {
+  opacity: 1;
+}
+
+.drag-handle:hover {
+  color: var(--text);
+}
+
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+/* Lifted clear of the list: shadowed, above its neighbours, and following the
+   pointer via an inline transform. */
+.task-row[data-dragging='true'] {
+  box-shadow: var(--offset-shadow);
+  z-index: 5;
+  cursor: grabbing;
+  /* Translucent enough that the seam beneath still reads. */
+  opacity: 0.9;
+  /* A running entry animation would own `transform` and `opacity` outright —
+     keyframes beat inline styles — and fight the lift. */
+  animation: none;
+}
+
+.task-list[data-dragging='true'] .task-row {
+  cursor: grabbing;
+}
+
+/* The seam it would drop into.
+
+   Absolutely positioned on purpose: in the flow it would push rows down, move
+   every midpoint, and make the target index oscillate under the pointer.
+
+   It runs past the left edge of the list because the handle sits at the row's
+   vertical centre, so the lifted row always covers the exact seam it is
+   pointing at. The overhang is the part you can actually see. */
+.drop-line {
+  position: absolute;
+  left: calc(var(--sp-md) * -1);
+  right: 0;
+  top: -1px;
+  height: var(--stroke-width);
+  background: var(--brand-orange);
+  z-index: 4;
+}
+
+/* A solid nub in the margin, clear of the row entirely. */
+.drop-line::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -3px;
+  width: var(--sp-sm);
+  height: var(--sp-sm);
+  background: var(--brand-orange);
 }
 
 .task-row:hover {
@@ -933,18 +1025,18 @@ input.task-title[data-saved='true'] {
   to   { opacity: 1; transform: translateY(0); }
 }
 
-.task-list .task-row:nth-child(-n + 5) {
+.task-list:not([data-dragging='true']) .task-slot:nth-child(-n + 5) .task-row {
   animation: row-in 160ms var(--ease-out) backwards;
 }
 
-.task-list .task-row:nth-child(2) { animation-delay: 30ms; }
-.task-list .task-row:nth-child(3) { animation-delay: 60ms; }
-.task-list .task-row:nth-child(4) { animation-delay: 90ms; }
-.task-list .task-row:nth-child(5) { animation-delay: 120ms; }
+.task-list:not([data-dragging='true']) .task-slot:nth-child(2) .task-row { animation-delay: 30ms; }
+.task-list:not([data-dragging='true']) .task-slot:nth-child(3) .task-row { animation-delay: 60ms; }
+.task-list:not([data-dragging='true']) .task-slot:nth-child(4) .task-row { animation-delay: 90ms; }
+.task-list:not([data-dragging='true']) .task-slot:nth-child(5) .task-row { animation-delay: 120ms; }
 
 /* Higher specificity than the stagger so a freshly captured task always drops
    in rather than inheriting a view-change delay. */
-.task-list .task-row[data-entering='true'] {
+.task-list:not([data-dragging='true']) .task-row[data-entering='true'] {
   animation: row-drop var(--thunk-ms) var(--ease-out);
   animation-delay: 0ms;
 }

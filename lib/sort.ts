@@ -26,6 +26,33 @@ export function sortTasks(tasks: Task[]): Task[] {
   })
 }
 
+/**
+ * Manual order, set by dragging.
+ *
+ * Rows written before the position migration have no position; they sink below
+ * everything ordered rather than jumping to the top, and pick up a real
+ * position the first time anything is dropped near them.
+ */
+function byPosition(tasks: Task[]): Task[] {
+  return [...tasks].sort((a, b) => {
+    if (a.position == null && b.position == null) {
+      return b.created_at.localeCompare(a.created_at)
+    }
+    if (a.position == null) return 1
+    if (b.position == null) return -1
+    return a.position - b.position
+  })
+}
+
+/**
+ * Where dragging is allowed. Today is driven by dates and Done is a record of
+ * what already happened — hand-ordering either one would be meaningless, and
+ * the drag would appear to fail when the view re-sorted underneath it.
+ */
+export function isManualView(view: View): boolean {
+  return view.kind === 'all' || view.kind === 'project'
+}
+
 /** Done view reads as history: most recently finished first. */
 function sortCompleted(tasks: Task[]): Task[] {
   return [...tasks].sort((a, b) =>
@@ -38,7 +65,7 @@ export function selectTasks(tasks: Task[], view: View): Task[] {
 
   switch (view.kind) {
     case 'all':
-      return sortTasks(open)
+      return byPosition(open)
 
     // Today includes anything overdue. Hiding what you already missed is how a
     // task list quietly stops being trusted.
@@ -51,7 +78,7 @@ export function selectTasks(tasks: Task[], view: View): Task[] {
       return sortCompleted(tasks.filter((t) => t.completed_at))
 
     case 'project':
-      return sortTasks(open.filter((t) => t.project_id === view.projectId))
+      return byPosition(open.filter((t) => t.project_id === view.projectId))
   }
 }
 

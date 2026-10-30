@@ -21,7 +21,7 @@ import {
   storedTheme,
   type Theme,
 } from '@/lib/eggs'
-import { openCounts, selectTasks } from '@/lib/sort'
+import { isManualView, openCounts, selectTasks } from '@/lib/sort'
 import type { Project, Task, View } from '@/lib/types'
 
 import { Capture, type Draft, type Nudge } from './capture'
@@ -29,8 +29,8 @@ import { Confetti } from './confetti'
 import { DoneSearch } from './done-search'
 import { DoneSummary } from './done-summary'
 import { Sidebar } from './sidebar'
+import { TaskList } from './task-list'
 import { Takeover, type TakeoverContent } from './takeover'
-import { TaskRow } from './task-row'
 import { useIdle, useKonami } from './use-eggs'
 
 /** Keep these in step with --complete-ms and the delete animation in globals.css. */
@@ -78,6 +78,20 @@ const CLEARED_STATES: Partial<Record<View['kind'], EmptyCopy>> = {
     title: 'project cleared.',
     hint: 'someone has been suspiciously productive.',
   },
+}
+
+/** Gap between neighbours when seeding or appending. */
+const POSITION_STEP = 1000
+
+/**
+ * Midpoint between two neighbours, so a drop rewrites one row instead of
+ * renumbering everything below it.
+ */
+function positionBetween(prev: number | null, next: number | null): number {
+  if (prev == null && next == null) return POSITION_STEP
+  if (prev == null) return next! - POSITION_STEP
+  if (next == null) return prev + POSITION_STEP
+  return (prev + next) / 2
 }
 
 function viewKey(view: View) {
@@ -260,6 +274,15 @@ export function Workspace({
       const now = new Date().toISOString()
       const tempId = `temp-${crypto.randomUUID()}`
 
+      // New tasks land at the top, which is where they already appeared before
+      // ordering was stored.
+      const positions = tasks
+        .map((t) => t.position)
+        .filter((n): n is number => n != null)
+      const topPosition = positions.length
+        ? Math.min(...positions) - POSITION_STEP
+        : POSITION_STEP
+
       // Show it immediately. A capture that waits on the network does not feel
       // like two seconds even when it is.
       const optimistic: Task = {
@@ -273,6 +296,7 @@ export function Workspace({
         completed_at: null,
         created_at: now,
         updated_at: now,
+        position: topPosition,
       }
       setTasks((prev) => [optimistic, ...prev])
       setEnteringId(tempId)
@@ -286,6 +310,7 @@ export function Workspace({
           project_id: draft.project_id,
           due_date: draft.due_date,
           priority: draft.priority,
+          position: topPosition,
         })
         .select()
         .single()
@@ -302,7 +327,7 @@ export function Workspace({
       setEnteringId(null)
       setTasks((prev) => prev.map((t) => (t.id === tempId ? (data as Task) : t)))
     },
-    [supabase, userId],
+    [supabase, userId, tasks],
   )
 
   const toggleTask = useCallback(
@@ -446,6 +471,62 @@ export function Workspace({
       }
     },
     [supabase, tasks],
+  )
+
+  /**
+   * Drops a task into a new slot. `toIndex` indexes the visible list with the
+   * dragged row already removed, which is the only indexing that stays correct
+   * whether it moved up or down.
+   */
+  const reorderTask = useCallback(
+    async (id: string, toIndex: number) => {
+      const ordered = visible.filter((t) => t.id !== id)
+      const prev = ordered[toIndex - 1]?.position ?? null
+      const next = ordered[toIndex]?.position ?? null
+
+      // Halving the gap forever eventually runs out of float. Dropping onto the
+      // same seam ~50 times gets here; spacing the whole view out again costs
+      // one write per row, and only then.
+      if (prev != null && next != null && Math.abs(next - prev) < 1e-6) {
+        const spaced = visible.map((task, index) => ({
+          ...task,
+          position: (index + 1) * POSITION_STEP,
+        }))
+        setTasks((all) =>
+          all.map((t) => spaced.find((sp) => sp.id === t.id) ?? t),
+        )
+        await Promise.all(
+          spaced.map((t) =>
+            supabase
+              .from('tasks')
+              .update({ position: t.position })
+              .eq('id', t.id),
+          ),
+        )
+        showNudge({ text: 'tidied up the ordering. try that again.' })
+        return
+      }
+
+      const position = positionBetween(prev, next)
+      const before = tasks.find((t) => t.id === id)?.position ?? null
+
+      setTasks((all) =>
+        all.map((t) => (t.id === id ? { ...t, position } : t)),
+      )
+
+      const { error } = await supabase
+        .from('tasks')
+        .update({ position })
+        .eq('id', id)
+
+      if (error) {
+        setTasks((all) =>
+          all.map((t) => (t.id === id ? { ...t, position: before } : t)),
+        )
+        setError(`Could not move that task - ${error.message}`)
+      }
+    },
+    [supabase, tasks, visible, showNudge],
   )
 
   const createProject = useCallback(
@@ -660,26 +741,24 @@ export function Workspace({
             /* Keyed on the view so switching remounts the rows and the stagger
                plays. Rows are keyed by task id inside a view, so this never
                fires when a single task is completed or deleted. */
-            <ul className="task-list" key={viewKey(view)}>
-              {visible.map((task) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  projects={projects}
-                  expanded={expandedId === task.id}
-                  completing={completing.has(task.id)}
-                  entering={enteringId === task.id}
-                  deleting={deletingId === task.id}
-                  restoring={restoringId === task.id}
-                  onExpand={() =>
-                    setExpandedId((id) => (id === task.id ? null : task.id))
-                  }
-                  onToggle={() => toggleTask(task)}
-                  onUpdate={(patch) => updateTask(task.id, patch)}
-                  onDelete={() => deleteTask(task.id)}
-                />
-              ))}
-            </ul>
+            <TaskList
+              key={viewKey(view)}
+              tasks={visible}
+              projects={projects}
+              draggable={isManualView(view)}
+              expandedId={expandedId}
+              completing={completing}
+              enteringId={enteringId}
+              deletingId={deletingId}
+              restoringId={restoringId}
+              onExpand={(id) =>
+                setExpandedId((current) => (current === id ? null : id))
+              }
+              onToggle={toggleTask}
+              onUpdate={updateTask}
+              onDelete={deleteTask}
+              onReorder={reorderTask}
+            />
           )}
         </div>
       </main>

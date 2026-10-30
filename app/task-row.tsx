@@ -18,6 +18,13 @@ export function TaskRow({
   entering,
   deleting,
   restoring,
+  draggable,
+  dragging,
+  dragOffsetY,
+  registerRow,
+  onHandleDown,
+  onHandleMove,
+  onHandleUp,
   onExpand,
   onToggle,
   onUpdate,
@@ -30,6 +37,13 @@ export function TaskRow({
   entering: boolean
   deleting: boolean
   restoring: boolean
+  draggable: boolean
+  dragging: boolean
+  dragOffsetY: number
+  registerRow: (id: string, el: HTMLElement | null) => void
+  onHandleDown: (id: string, event: React.PointerEvent) => void
+  onHandleMove: (event: React.PointerEvent) => void
+  onHandleUp: (event: React.PointerEvent) => void
   onExpand: () => void
   onToggle: () => void
   onUpdate: (patch: Partial<Task>) => Promise<boolean>
@@ -38,7 +52,7 @@ export function TaskRow({
   const [notes, setNotes] = useState(task.notes ?? '')
   const [title, setTitle] = useState(task.title)
   const [saved, setSaved] = useState<'title' | 'notes' | null>(null)
-  const rowRef = useRef<HTMLLIElement>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
 
   // The delete animation collapses from the row's real height. Measured here
   // because a guessed max-height makes the first half of the collapse look like
@@ -84,8 +98,11 @@ export function TaskRow({
   }
 
   return (
-    <li
-      ref={rowRef}
+    <div
+      ref={(el) => {
+        rowRef.current = el
+        registerRow(task.id, el)
+      }}
       className="task-row"
       data-priority={task.priority ?? undefined}
       data-done={done}
@@ -93,8 +110,43 @@ export function TaskRow({
       data-entering={entering}
       data-deleting={deleting}
       data-restoring={restoring}
+      data-dragging={dragging || undefined}
+      data-draggable={draggable || undefined}
+      style={
+        dragging
+          ? ({
+              // Nudged right as well as down: the drop line sits at the seam
+              // the row is hovering over, and a row sitting flush on top of it
+              // hides the one thing telling you where it lands.
+              transform: `translate(10px, ${dragOffsetY}px)`,
+            } as React.CSSProperties)
+          : undefined
+      }
       onClick={onExpand}
     >
+      {draggable ? (
+        <button
+          className="drag-handle"
+          aria-label={`Reorder "${task.title}"`}
+          onPointerDown={(e) => onHandleDown(task.id, e)}
+          onPointerMove={onHandleMove}
+          onPointerUp={onHandleUp}
+          onPointerCancel={onHandleUp}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Squares, not the usual rounded grip dots — nothing else in this
+              app has a radius. */}
+          <svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
+            {[1, 6, 11].map((y) => (
+              <g key={y} fill="currentColor">
+                <rect x="0" y={y} width="2.4" height="2.4" />
+                <rect x="5" y={y} width="2.4" height="2.4" />
+              </g>
+            ))}
+          </svg>
+        </button>
+      ) : null}
+
       <button
         className="task-checkbox"
         data-checked={done}
@@ -276,6 +328,6 @@ export function TaskRow({
           </div>
         </div>
       ) : null}
-    </li>
+    </div>
   )
 }

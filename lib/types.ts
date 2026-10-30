@@ -20,6 +20,11 @@ export type Task = {
   completed_at: string | null
   created_at: string
   updated_at: string
+  /**
+   * Manual order, set by dragging. Null means the row predates the position
+   * migration; those sink to the bottom rather than jumping to the top.
+   */
+  position: number | null
 }
 
 /** The three top-level views, plus a per-project view. */
