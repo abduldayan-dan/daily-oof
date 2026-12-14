@@ -229,9 +229,13 @@ button {
   margin-left: var(--main-left);
   max-width: var(--content-max);
   padding: var(--sp-7) var(--sp-7) var(--sp-7);
+}
+
+.main-inner {
   display: flex;
   flex-direction: column;
   gap: var(--sp-5);
+  width: 100%;
 }
 
 /* Focus mode: the sidebar steps out and the list takes the page. */
@@ -711,7 +715,8 @@ button {
   align-items: center;
   gap: var(--sp-3);
   min-height: 52px;
-  padding: var(--sp-2) 0;
+  padding: var(--sp-2) 0 var(--sp-2) 10px;
+  position: relative;
   border-bottom: 1px solid var(--line);
   cursor: pointer;
 }
@@ -720,12 +725,8 @@ button {
   grid-template-columns: auto auto 1fr auto;
 }
 
-/* Priority is not drawn in the artboards. Kept as a restrained left edge. */
-.task-row[data-priority] {
-  padding-left: 10px;
-  position: relative;
-}
-
+/* Priority is not drawn in the artboards. Kept as a restrained left edge, in
+   a gutter every row reserves so the column never jags. */
 .task-row[data-priority]::before {
   content: '';
   position: absolute;
