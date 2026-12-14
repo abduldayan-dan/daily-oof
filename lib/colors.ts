@@ -3,8 +3,7 @@
  *
  * DESIGN.md defines eight pastels. Two are unusable here:
  *   - hot-pink is not pastel, and DESIGN.md forbids pairing it with
- *     brand-orange — which is exactly the active nav background the dot sits
- *     inside, so it would break the rule on every selected project.
+ *     the old accent, which the dot sat inside on a selected project.
  * The remaining seven are used as-is; five more were added in the same family
  * to reach twelve. New additions are marked below so they are easy to review
  * against the brand.
@@ -19,8 +18,8 @@ export const PROJECT_COLORS = [
   { key: 'yellow', label: 'yellow' }, //    DESIGN.md  yellow
   { key: 'sand', label: 'sand' }, //        new
   { key: 'mint', label: 'mint' }, //        new
-  { key: 'powder', label: 'powder' }, //    DESIGN.md  powder-blue
-  { key: 'cyan', label: 'cyan' }, //        DESIGN.md  baby-cyan
+  { key: 'powder', label: 'powder' }, //    retuned for the dark ground
+  { key: 'cyan', label: 'cyan' }, //        retuned for the dark ground
   { key: 'sky', label: 'sky' }, //          DESIGN.md  baby-blue-eyes
   { key: 'lavender', label: 'lavender' }, // new
   { key: 'purple', label: 'purple' }, //    DESIGN.md  baby-purple

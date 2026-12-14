@@ -12,7 +12,7 @@ const DAY = 24 * 60 * 60 * 1000
  *
  * The whole point of the Done screen is to feel good, and a number that lands
  * instantly reads as data while a number that climbs reads as an achievement.
- * Roboto Mono is monospaced so the digits do not reflow as they change.
+ * Jost Light with tabular figures, so the digits do not reflow as they climb.
  */
 function useCountUp(target: number) {
   const [value, setValue] = useState(target)
