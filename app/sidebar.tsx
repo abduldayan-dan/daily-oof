@@ -300,7 +300,15 @@ function ProjectEditor({
   )
 }
 
-/* --- Icons: 16px, 1.3px stroke, currentColor, never filled ---------------- */
+/* --- Icons ---------------------------------------------------------------
+   16px frame, 1.3px stroke, currentColor, never filled.
+
+   Every glyph is drawn to the same optical box — ink spanning roughly 2.5 to
+   13.5 on both axes, centred on 8. Matching the frame is not enough: a sun
+   whose rays reached the frame edge read far larger than a list that stopped
+   short of it, and the column looked misaligned even though every box sat on
+   the same pixel.
+   ------------------------------------------------------------------------- */
 
 const S = {
   width: 16,
@@ -316,7 +324,8 @@ const S = {
 function ListIcon() {
   return (
     <svg {...S} aria-hidden="true">
-      <path d="M5.5 4h7M5.5 8h7M5.5 12h7M3 4h.01M3 8h.01M3 12h.01" />
+      <path d="M5.75 3h7.5M5.75 8h7.5M5.75 13h7.5" />
+      <path d="M2.75 3h.01M2.75 8h.01M2.75 13h.01" />
     </svg>
   )
 }
@@ -324,8 +333,8 @@ function ListIcon() {
 function SunIcon() {
   return (
     <svg {...S} aria-hidden="true">
-      <circle cx="8" cy="8" r="3" />
-      <path d="M8 1.5v1.2M8 13.3v1.2M14.5 8h-1.2M2.7 8H1.5M12.6 3.4l-.85.85M4.25 11.75l-.85.85M12.6 12.6l-.85-.85M4.25 4.25l-.85-.85" />
+      <circle cx="8" cy="8" r="2.9" />
+      <path d="M8 2.5v1.1M8 12.4v1.1M13.5 8h-1.1M3.6 8H2.5M11.9 4.1l-.78.78M4.88 11.12l-.78.78M11.9 11.9l-.78-.78M4.88 4.88l-.78-.78" />
     </svg>
   )
 }
@@ -333,24 +342,24 @@ function SunIcon() {
 function CheckBoxIcon() {
   return (
     <svg {...S} aria-hidden="true">
-      <rect x="2.5" y="2.5" width="11" height="11" rx="2.5" />
-      <path d="M5.5 8.2l1.8 1.8 3.4-3.6" />
+      <rect x="2.65" y="2.65" width="10.7" height="10.7" rx="2.6" />
+      <path d="M5.6 8.1l1.75 1.75 3.1-3.3" />
     </svg>
   )
 }
 
 function PlusIcon() {
   return (
-    <svg {...S} width={12} height={12} viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M6 2.5v7M2.5 6h7" />
+    <svg {...S} aria-hidden="true">
+      <path d="M8 2.9v10.2M2.9 8h10.2" />
     </svg>
   )
 }
 
 function PencilIcon() {
   return (
-    <svg {...S} width={13} height={13} viewBox="0 0 14 14" aria-hidden="true">
-      <path d="M9.4 2.3l2.3 2.3-7 7-2.9.6.6-2.9 7-7z" />
+    <svg {...S} width={14} height={14} viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M10.6 2.9l2.5 2.5-7.6 7.6-3.2.7.7-3.2 7.6-7.6z" />
     </svg>
   )
 }
@@ -358,7 +367,7 @@ function PencilIcon() {
 function MoonIcon() {
   return (
     <svg {...S} aria-hidden="true">
-      <path d="M13 9.4A5.3 5.3 0 1 1 6.6 3a4.6 4.6 0 0 0 6.4 6.4z" />
+      <path d="M13.2 9.3A5.4 5.4 0 1 1 6.7 2.8a4.7 4.7 0 0 0 6.5 6.5z" />
     </svg>
   )
 }
@@ -366,9 +375,8 @@ function MoonIcon() {
 function AutoIcon() {
   return (
     <svg {...S} aria-hidden="true">
-      <circle cx="8" cy="8" r="5.3" />
-      <path d="M8 2.7v10.6" />
-      <path d="M8 13.3a5.3 5.3 0 0 0 0-10.6" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="8" r="5.35" />
+      <path d="M8 2.65a5.35 5.35 0 0 1 0 10.7z" fill="currentColor" stroke="none" />
     </svg>
   )
 }
@@ -376,7 +384,7 @@ function AutoIcon() {
 function ExitIcon() {
   return (
     <svg {...S} aria-hidden="true">
-      <path d="M6 13.5H3.5v-11H6M9.5 10.5L12.5 8 9.5 5.5M12.5 8H6" />
+      <path d="M6.4 13.35H3.1V2.65h3.3M9.9 10.6L12.85 8 9.9 5.4M12.85 8H6.2" />
     </svg>
   )
 }

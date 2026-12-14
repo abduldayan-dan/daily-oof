@@ -382,6 +382,7 @@ button {
 .nav-row {
   display: flex;
   align-items: center;
+  position: relative;
 }
 
 .nav-row .nav-item {
@@ -390,17 +391,26 @@ button {
 }
 
 .nav-edit {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
   opacity: 0;
-  padding: 0 6px;
+  padding: 2px;
   color: var(--muted);
   display: grid;
   place-items: center;
-  flex-shrink: 0;
 }
 
 .nav-row:hover .nav-edit,
 .nav-row:focus-within .nav-edit {
   opacity: 1;
+}
+
+/* The pencil takes the count's place rather than crowding it. */
+.nav-row:hover .nav-count,
+.nav-row:focus-within .nav-count {
+  opacity: 0;
 }
 
 .nav-edit:hover {
