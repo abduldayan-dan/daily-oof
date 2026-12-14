@@ -20,7 +20,7 @@ export default async function LoginPage({
     <main className="centred">
       <div className="card">
         <div>
-          <Brand as="h1" large />
+          <Brand as="h1" width={168} />
           <p className="card-text">
             the things you&rsquo;re putting off, neatly listed.
           </p>

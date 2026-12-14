@@ -1,52 +1,43 @@
-'use client'
-
-import { useState } from 'react'
-
-import { PROJECT_COLORS } from '@/lib/colors'
-
-const UNLOCK_AT = 5
-
 /**
- * Brand lockup for Daily Oof, set in the Nurture design system.
+ * The lockup: two linked rings and the wordmark, as supplied.
  *
- * The wordmark is DM Serif Display rather than a traced copy of the Nurture
- * leaf mark — an approximated logo is worse than no logo.
+ * Both theme variants are rendered and CSS shows one, so the right artwork is
+ * present on first paint whether the theme comes from the system or the
+ * toggle. "on-dark" means the version made for dark backgrounds.
  *
- * To use the real mark: drop the asset at `public/nurture-mark.svg` (white
- * artwork, transparent background, square viewBox — the orange tile comes from
- * `.brand-mark`) and swap the commented line below.
- *
- * Pass `as="h1"` with `large` on pages where the lockup *is* the heading, so
- * the name is not repeated immediately beneath itself.
- *
- * Clicking it five times starts cycling the tile through the project palette.
- * Harmless, and it quietly shows off the twelve pastels.
+ * Never rebuild this from fonts or CSS circles: the over-under crossing is a
+ * masked gap in the SVG, not a stroke in the background colour.
  */
 export function Brand({
   as: Tag = 'div',
-  large = false,
+  width = 140,
 }: {
   as?: 'div' | 'h1'
-  large?: boolean
+  width?: number
 }) {
-  const [clicks, setClicks] = useState(0)
-
-  const unlocked = clicks >= UNLOCK_AT
-  const colour = unlocked
-    ? PROJECT_COLORS[(clicks - UNLOCK_AT) % PROJECT_COLORS.length].key
-    : null
+  const height = Math.round((width / 139.75) * 28.93)
 
   return (
-    <Tag className="brand" data-large={large || undefined}>
-      <span
-        className="brand-mark"
-        aria-hidden="true"
-        onClick={() => setClicks((c) => c + 1)}
-        style={colour ? { background: `var(--project-${colour})` } : undefined}
-      >
-        {/* <img src="/nurture-mark.svg" alt="" /> */}
-      </span>
-      <span className="brand-wordmark">daily oof</span>
+    <Tag className="brand">
+      <span className="sr-only">daily oof</span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/brand/lockup-on-light.svg"
+        alt=""
+        width={width}
+        height={height}
+        data-variant="light"
+        style={{ width, height: 'auto' }}
+      />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/brand/lockup-on-dark.svg"
+        alt=""
+        width={width}
+        height={height}
+        data-variant="dark"
+        style={{ width, height: 'auto' }}
+      />
     </Tag>
   )
 }

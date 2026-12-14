@@ -5,34 +5,30 @@ import { useEffect, useMemo } from 'react'
 import { PROJECT_COLORS } from '@/lib/colors'
 
 export type TakeoverContent = {
-  /** Small mono line above the title — "easter egg", "milestone", and so on. */
+  /** Small tracked line above the title — "easter egg", "milestone". */
   kicker?: string
   title: string
   subtitle?: string
   ms?: number
-  /** `burst` adds confetti thrown out from the centre. */
+  /** `burst` throws confetti out from the centre. */
   tone?: 'sweep' | 'burst'
 }
 
-const BARS = 12
 const BURST_PIECES = 18
-const DEFAULT_MS = 2200
+const DEFAULT_MS = 2600
 
 /**
- * Full-page moment.
+ * Full-page moment, for anything rare or earned: finding an egg, hitting a
+ * milestone, clearing the list, the first open of a day. A one-line nudge was
+ * never going to carry "you found a secret" — interrupting is the point.
  *
- * Used for anything rare or earned: discovering an egg, hitting a milestone,
- * clearing the whole list, the first open of a day. A one-line nudge at the top
- * of the page was never going to carry "you found a secret" — the whole point
- * is that it interrupts you.
+ * Rebuilt for this brand. The previous version swept twelve pastel bars across
+ * the screen, which belonged to the old look entirely. This one brings the
+ * page's own background forward under glass, with the mark, the display face
+ * and green as the only accent.
  *
- * Twelve bars close from alternating directions, the title arrives a word at a
- * time, it holds long enough to actually read, then everything leaves. Hard
- * edges and flat colour throughout, so it belongs to the same system as the
- * rest of the app rather than looking like a library was dropped in.
- *
- * Deliberately NOT used for functional feedback — a duplicate warning or an
- * undo confirmation must never take the screen away mid-capture.
+ * Never used for functional feedback — a duplicate warning or an undo
+ * confirmation must not take the screen away mid-capture.
  */
 export function Takeover({
   content,
@@ -48,7 +44,7 @@ export function Takeover({
     return () => clearTimeout(id)
   }, [content, ms, onDone])
 
-  // Split on spaces so each word can arrive on its own beat.
+  // Split on spaces so each word arrives on its own beat.
   const words = useMemo(() => content.title.split(' '), [content.title])
 
   const burst = useMemo(() => {
@@ -74,21 +70,14 @@ export function Takeover({
       onClick={onDone}
       style={{ '--dur': `${ms}ms` } as React.CSSProperties}
     >
-      <div className="takeover-sweep" aria-hidden="true">
-        {Array.from({ length: BARS }, (_, i) => (
-          <span key={i} style={{ '--i': i } as React.CSSProperties} />
-        ))}
-      </div>
-
       {burst.length > 0 ? (
         <div className="takeover-burst" aria-hidden="true">
           {burst.map((p, i) => (
             <span
               key={i}
-              className="project-dot"
-              data-color={p.colour}
               style={
                 {
+                  background: `var(--project-${p.colour})`,
                   '--bx': `${p.x}px`,
                   '--by': `${p.y}px`,
                   '--br': `${p.rotate}deg`,
@@ -101,15 +90,32 @@ export function Takeover({
       ) : null}
 
       <div className="takeover-copy">
-        {content.kicker ? (
-          <p className="takeover-kicker">{content.kicker}</p>
-        ) : null}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          className="takeover-mark"
+          src="/brand/mark-on-light.svg"
+          alt=""
+          width={44}
+          height={29}
+          data-variant="light"
+        />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          className="takeover-mark"
+          src="/brand/mark-on-dark.svg"
+          alt=""
+          width={44}
+          height={29}
+          data-variant="dark"
+        />
+
+        {content.kicker ? <p className="takeover-kicker">{content.kicker}</p> : null}
 
         <p className="takeover-title">
           {words.map((word, i) => (
             <span key={i} style={{ '--w': i } as React.CSSProperties}>
               {word}
-              {i < words.length - 1 ? ' ' : ''}
+              {i < words.length - 1 ? ' ' : ''}
             </span>
           ))}
         </p>

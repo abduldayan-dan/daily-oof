@@ -23,6 +23,7 @@ const DAY = 86_400_000
 
 const KEY = {
   theme: 'daily-oof:theme',
+  focus: 'daily-oof:focus',
   lastOpen: 'daily-oof:last-open',
   anniversary: 'daily-oof:anniversary-seen',
 } as const
@@ -48,14 +49,28 @@ function write(key: string, value: string) {
 
 /* --- theme ---------------------------------------------------------------- */
 
-export type Theme = 'default' | 'inverted'
+/**
+ * The brand spec ships both themes, so this is a real preference rather than
+ * the unlockable it used to be. 'system' follows prefers-color-scheme.
+ */
+export type Theme = 'system' | 'light' | 'dark'
 
 export function storedTheme(): Theme {
-  return read(KEY.theme) === 'inverted' ? 'inverted' : 'default'
+  const value = read(KEY.theme)
+  return value === 'light' || value === 'dark' ? value : 'system'
 }
 
 export function storeTheme(theme: Theme) {
   write(KEY.theme, theme)
+}
+
+/** Focus mode: sidebar away, list centred. What konami now unlocks. */
+export function storedFocus(): boolean {
+  return read(KEY.focus) === '1'
+}
+
+export function storeFocus(on: boolean) {
+  write(KEY.focus, on ? '1' : '0')
 }
 
 /* --- once-per-day / once-ever gates --------------------------------------- */

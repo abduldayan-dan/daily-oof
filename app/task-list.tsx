@@ -39,12 +39,12 @@ export function TaskList({
   onToggle: (task: Task) => void
   onUpdate: (id: string, patch: Partial<Task>) => Promise<boolean>
   onDelete: (id: string) => void
-  onReorder: (id: string, toIndex: number) => void
+  onReorder: (id: string, toIndex: number, siblings: Task[]) => void
 }) {
   const ids = tasks.map((t) => t.id)
   const { state, register, onHandleDown, onHandleMove, finish } = useDragOrder(
     ids,
-    onReorder,
+    (id, toIndex) => onReorder(id, toIndex, tasks),
   )
 
   const dragging = state.draggingId

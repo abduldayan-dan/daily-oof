@@ -1,120 +1,161 @@
 /* ==========================================================================
-   Nurture by Arbisoft — task app
+   Daily Oof
 
-   Visual language follows DESIGN.md. The short version:
-     0px radius everywhere, 2px strokes, hard offset shadows with no blur,
-     lowercase UI copy, DM Serif for headings, Roboto Mono for everything else.
+   Brand and UI spec v1 (December 2026), from the D3 artboards.
+   Replaces the earlier Nurture look entirely: no navy, no orange, no cream,
+   no DM Serif, no Roboto Mono, no 2px borders, no hard offset shadows.
 
-   Every value worth changing is a custom property in :root. Edit the tokens,
-   not the rules, and the whole app moves together.
+   House rules, easy to break by accident:
+     - Corners are rounded, never round. No pills, no circles.
+     - Green is the accent only. Backgrounds stay neutral.
+     - Glass appears in exactly one place: the floating sidebar.
+     - Every number is Jost Light with tabular figures.
    ========================================================================== */
 
 :root {
-  /* --- Type --------------------------------------------------------------
-     The mono/serif pairing is the system. Do not introduce a sans-serif. */
-  --font-serif: var(--font-dm-serif), Georgia, serif;
-  --font-mono: var(--font-roboto-mono), ui-monospace, SFMono-Regular, monospace;
+  /* --- Type ---------------------------------------------------------------
+     Bodoni for page and section titles only — its hairlines fall apart at
+     small sizes. Jost for everything else, numbers included. */
+  --font-display: var(--font-bodoni), Georgia, serif;
+  --font-ui: var(--font-jost), ui-sans-serif, system-ui, sans-serif;
 
-  --text-xs: 0.75rem;   /* 12px — labels, captions */
-  --text-sm: 0.875rem;  /* 14px — body, nav, UI */
-  --text-md: 1rem;      /* 16px — capture input */
-  --text-xl: 2rem;      /* 32px — view heading, DM Serif */
+  /* --- Light theme, the default ------------------------------------------ */
+  --bg: #f7f7f5;
+  --text: #0f1411;
+  --muted: #5e5e63;
+  --placeholder: #8a8a8f;
 
-  --leading-tight: 1.4;
-  --leading-body: 1.6;
+  --green: #1f6b47;
+  --green-text: #1f6b47;
+  --on-green: #f2f5f3;
 
-  /* --- Solids ------------------------------------------------------------ */
-  --brand-orange: #e3492b;
-  --brand-green:  #1b998b;
-  --brand-navy:   #0d3764;
-  --eggshell:     #f5f0e3;
-  --light-gray:   #f4f4f4;
+  --line: rgb(15 20 17 / 0.07);
+  --line-strong: rgb(15 20 17 / 0.14);
+  --rule: rgb(31 107 71 / 0.45);
 
-  /* --- Pastels ----------------------------------------------------------- */
-  --baby-purple:    #dbcdf0;
-  --baby-cyan:      #97ecf1;
-  --light-salmon:   #f8a978;
-  --powder-blue:    #badfdb;
-  --baby-blue-eyes: #b2d0fd;
-  --baby-pink:      #f5cac3;
-  --hot-pink:       #ff5e98;
-  --yellow:         #fccc5d;
+  --selected-bg: rgb(31 107 71 / 0.08);
+  --selected-border: rgb(31 107 71 / 0.35);
 
-  /* --- Applied roles ----------------------------------------------------- */
-  --bg:          var(--light-gray);   /* main app background, per DESIGN.md */
-  --bg-surface:  #ffffff;             /* cards and rows */
-  --bg-section:  var(--eggshell);     /* sidebar, page sections */
-  --bg-hover:    var(--light-gray);   /* card hover */
-  --bg-nested:   #e8e8e8;             /* expanded rows inside a white card */
+  --field: #ffffff;
 
-  --stroke: var(--brand-navy);
-  --stroke-width: 2px;
+  --glass-bg: rgb(255 255 255 / 0.62);
+  --glass-border: rgb(15 20 17 / 0.08);
+  --glass-shadow: 0 1px 2px rgb(15 20 17 / 0.05), 0 8px 24px rgb(15 20 17 / 0.06);
+  --glass-solid: #ffffff;
 
-  --text:           var(--brand-navy);
-  --text-secondary: rgb(13 55 100 / 0.60); /* accessibility floor for text */
-  --text-chrome:    rgb(13 55 100 / 0.50); /* decorative only, never body */
+  /* Not in the brand spec: priority and overdue are not drawn in the D3
+     artboards. Kept so the features still read, in hues restrained enough not
+     to compete with green. Replace them when those states are designed. */
+  --warn: #b4503f;
+  --priority-high: #b4503f;
+  --priority-medium: #9a7430;
+  --priority-low: var(--muted);
 
-  --accent: var(--brand-orange);
+  /* Project dots carry the colour each project was given. The spec draws a
+     green dot, but the palette and its picker predate it and were kept
+     deliberately — see the summary. */
+  --project-pink:     #e8a79c;
+  --project-rose:     #e08aa6;
+  --project-salmon:   #e08a52;
+  --project-yellow:   #cfa23c;
+  --project-sand:     #c4ad78;
+  --project-mint:     #6fb96a;
+  --project-powder:   #6aa9a1;
+  --project-cyan:     #4fb3bd;
+  --project-sky:      #6f9ae0;
+  --project-lavender: #8e8ad6;
+  --project-purple:   #a07fc4;
+  --project-stone:    #9a9a95;
 
-  /* Priority reads as a thin bar on the row's leading edge, never a badge.
-     Badges make every row shout, and then none of them do. */
-  --priority-high:   var(--brand-orange);
-  --priority-medium: var(--yellow);
-  --priority-low:    var(--brand-green);
+  /* --- Shape -------------------------------------------------------------- */
+  --r-tag: 6px;
+  --r-item: 8px;
+  --r-field: 12px;
+  --r-panel: 16px;
 
-  --overdue: var(--brand-orange);
-  --done:    var(--brand-green);
-
-  /* Pastels added for the project palette. DESIGN.md defines eight; these five
-     extend the same family to twelve. hot-pink is deliberately excluded — it is
-     not pastel, and pairing it with brand-orange is forbidden, which is exactly
-     what an active nav item would do. */
-  --pastel-rose:     #f2b8cb;
-  --pastel-sand:     #efe0bc;
-  --pastel-mint:     #c3e8c0;
-  --pastel-lavender: #c9c6ec;
-  --pastel-stone:    #dcd9d4;
-
-  /* Project dots. Keys must match lib/colors.ts. */
-  --project-pink:     var(--baby-pink);
-  --project-rose:     var(--pastel-rose);
-  --project-salmon:   var(--light-salmon);
-  --project-yellow:   var(--yellow);
-  --project-sand:     var(--pastel-sand);
-  --project-mint:     var(--pastel-mint);
-  --project-powder:   var(--powder-blue);
-  --project-cyan:     var(--baby-cyan);
-  --project-sky:      var(--baby-blue-eyes);
-  --project-lavender: var(--pastel-lavender);
-  --project-purple:   var(--baby-purple);
-  --project-stone:    var(--pastel-stone);
-
-  /* --- Space -------------------------------------------------------------
-     8px base, per DESIGN.md. */
-  --sp-xs:  4px;
-  --sp-sm:  8px;
-  --sp-md:  16px;
-  --sp-lg:  24px;
-  --sp-xl:  32px;
-  --sp-2xl: 48px;
-  --sp-3xl: 64px;
-
-  /* Hard offset shadow, zero blur. The brutalist signature — hover and press
-     states only, never at rest. */
-  --offset-shadow: 4px 4px 0 var(--brand-navy);
-  --offset-shadow-lg: 6px 6px 0 var(--light-salmon);
+  /* --- Space -------------------------------------------------------------- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 30px;
+  --sp-7: 48px;
 
   --sidebar-w: 248px;
-  --content-max: 760px;
+  --sidebar-inset: 16px;
+  --main-left: 280px;
+  --content-max: 900px;
 
-  /* Motion.
-     Completion is the loud moment; everything else is barely perceptible. If
-     the small stuff competes, finishing a task stops feeling like anything.
-     All of it is hard and physical — a stamp, not a bubble. No blur, no bounce. */
+  /* --- Motion -------------------------------------------------------------
+     Completion stays the loud moment; everything else is quieter, so finishing
+     something keeps meaning something. */
   --complete-ms: 320ms;
   --thunk-ms: 180ms;
   --tick-ms: 200ms;
   --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* --- Dark theme ----------------------------------------------------------
+   System preference by default; the toggle writes data-theme and wins. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0a0b0b;
+    --text: #e8e8ea;
+    --muted: #a1a1a6;
+    --placeholder: #76767b;
+
+    --green: #1f6b47;
+    --green-text: #3fa36f;
+    --on-green: #f2f5f3;
+
+    --line: rgb(232 232 234 / 0.07);
+    --line-strong: rgb(232 232 234 / 0.14);
+    --rule: rgb(63 163 111 / 0.5);
+
+    --selected-bg: rgb(31 107 71 / 0.28);
+    --selected-border: rgb(63 163 111 / 0.55);
+
+    --field: rgb(232 232 234 / 0.03);
+
+    --glass-bg: rgb(24 26 25 / 0.55);
+    --glass-border: rgb(232 232 234 / 0.12);
+    --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 8px 24px rgb(0 0 0 / 0.35);
+    --glass-solid: #141615;
+
+    --warn: #e0806f;
+    --priority-high: #e0806f;
+    --priority-medium: #d2a957;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #0a0b0b;
+  --text: #e8e8ea;
+  --muted: #a1a1a6;
+  --placeholder: #76767b;
+
+  --green: #1f6b47;
+  --green-text: #3fa36f;
+  --on-green: #f2f5f3;
+
+  --line: rgb(232 232 234 / 0.07);
+  --line-strong: rgb(232 232 234 / 0.14);
+  --rule: rgb(63 163 111 / 0.5);
+
+  --selected-bg: rgb(31 107 71 / 0.28);
+  --selected-border: rgb(63 163 111 / 0.55);
+
+  --field: rgb(232 232 234 / 0.03);
+
+  --glass-bg: rgb(24 26 25 / 0.55);
+  --glass-border: rgb(232 232 234 / 0.12);
+  --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 8px 24px rgb(0 0 0 / 0.35);
+  --glass-solid: #141615;
+
+  --warn: #e0806f;
+  --priority-high: #e0806f;
+  --priority-medium: #d2a957;
 }
 
 /* --- Reset ---------------------------------------------------------------- */
@@ -129,12 +170,14 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  color-scheme: light dark;
 }
 
 body {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -147,7 +190,6 @@ textarea,
 select {
   font: inherit;
   color: inherit;
-  border-radius: 0; /* iOS rounds inputs by default. */
 }
 
 button {
@@ -156,186 +198,159 @@ button {
   cursor: pointer;
 }
 
+/* Never removed. The artboards do not draw focus, so this is the house rule. */
 :focus-visible {
-  outline: var(--stroke-width) solid var(--brand-orange);
+  outline: 2px solid var(--green-text);
   outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Every number, everywhere. */
+.num,
+.nav-count,
+.view-count,
+.stat-value,
+.section-count {
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ==========================================================================
-   App shell
+   Shell
    ========================================================================== */
 
 .app {
-  display: grid;
-  grid-template-columns: var(--sidebar-w) 1fr;
   min-height: 100vh;
   min-height: 100dvh;
-}
-
-.sidebar {
-  border-right: var(--stroke-width) solid var(--stroke);
-  background: var(--bg-section);
-  padding: var(--sp-lg) var(--sp-md);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-xl);
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  height: 100dvh;
-  overflow-y: auto;
+  background: var(--bg);
 }
 
 .main {
-  padding: var(--sp-xl) var(--sp-lg) var(--sp-3xl);
-  display: flex;
-  justify-content: center;
-}
-
-.main-inner {
-  width: 100%;
+  margin-left: var(--main-left);
   max-width: var(--content-max);
+  padding: var(--sp-7) var(--sp-7) var(--sp-7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
 }
 
-@media (max-width: 760px) {
-  .app {
-    grid-template-columns: 1fr;
-  }
+/* Focus mode: the sidebar steps out and the list takes the page. */
+.app[data-focus='true'] .sidebar {
+  display: none;
+}
 
-  /* Capture stays the first thing on screen. Stacking the sidebar above it
-     would push the input below the fold and put a scroll between you and the
-     two-second capture, which is the one thing this app exists to do. */
-  .main {
-    order: 1;
-    padding: var(--sp-md) var(--sp-md) var(--sp-xl);
-  }
-
-  .sidebar {
-    order: 2;
-    position: static;
-    height: auto;
-    border-right: none;
-    border-top: var(--stroke-width) solid var(--stroke);
-  }
+.app[data-focus='true'] .main {
+  margin-left: auto;
+  margin-right: auto;
 }
 
 /* ==========================================================================
-   Brand
+   Sidebar — the one piece of glass
    ========================================================================== */
+
+.sidebar {
+  position: fixed;
+  top: var(--sidebar-inset);
+  left: var(--sidebar-inset);
+  bottom: var(--sidebar-inset);
+  width: var(--sidebar-w);
+  padding: 26px 14px 16px;
+  border-radius: var(--r-panel);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  overflow-y: auto;
+
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sidebar {
+    background: var(--glass-solid);
+  }
+}
 
 .brand {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-sm);
+  display: block;
+  line-height: 0;
 }
 
-.brand-mark {
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  background: var(--brand-orange);
-  display: grid;
-  place-items: center;
-}
-
-.brand-mark img {
-  width: 100%;
-  height: 100%;
+.brand img {
+  width: 140px;
+  height: auto;
   display: block;
 }
-
-.brand-wordmark {
-  font-family: var(--font-serif);
-  font-size: 1.375rem;
-  font-weight: 400;
-  line-height: 1;
-  /* Must follow the theme. Hardcoding navy made the wordmark vanish against
-     the navy background in inverted mode. */
-  color: var(--text);
-}
-
-/* Used where the lockup is the page heading, so the product name is not
-   printed twice in a row. */
-.brand[data-large] {
-  gap: var(--sp-md);
-}
-
-.brand[data-large] .brand-mark {
-  width: 44px;
-  height: 44px;
-}
-
-.brand[data-large] .brand-wordmark {
-  font-size: var(--text-xl);
-}
-
-/* ==========================================================================
-   Sidebar
-   ========================================================================== */
 
 .sidebar-section {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-xs);
+  gap: 2px;
 }
 
 .sidebar-label {
-  font-size: var(--text-xs);
-  letter-spacing: 0.08em;
-  color: var(--text-chrome);
-  padding: 0 var(--sp-sm);
-  margin-bottom: var(--sp-sm);
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 10px;
+  margin-bottom: var(--sp-2);
 }
 
 .nav-item {
   display: flex;
   align-items: center;
-  gap: var(--sp-sm);
+  gap: 10px;
   width: 100%;
-  padding: var(--sp-sm);
-  color: var(--text-secondary);
+  height: 40px;
+  padding: 0 10px;
+  border-radius: var(--r-item);
+  /* Transparent border so selecting shifts nothing. */
+  border: 1px solid transparent;
+  color: var(--muted);
+  font-size: 14px;
   text-align: left;
-  font-size: var(--text-sm);
-  border: var(--stroke-width) solid transparent;
 }
 
 .nav-item:hover {
   color: var(--text);
-  background: var(--bg-surface);
 }
 
 .nav-item[aria-current='true'] {
-  background: var(--brand-orange);
-  border-color: var(--stroke);
-  color: #ffffff;
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+  color: var(--text);
 }
 
-.nav-item-name {
+.nav-icon {
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+.nav-name {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.nav-item-count {
-  font-size: var(--text-xs);
-  color: var(--text-chrome);
+.nav-count {
+  font-size: 14px;
+  color: var(--muted);
 }
 
-.nav-item:hover .nav-item-count {
-  color: var(--text-secondary);
+.nav-item[aria-current='true'] .nav-count {
+  color: var(--green-text);
 }
 
-.nav-item[aria-current='true'] .nav-item-count {
-  color: #ffffff;
-}
-
+/* Square, softly rounded — never a circle. */
 .project-dot {
-  width: 10px;
-  height: 10px;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
   flex-shrink: 0;
-  border: var(--stroke-width) solid var(--stroke);
-  background: var(--project-slate);
+  background: var(--green-text);
 }
 
 .project-dot[data-color='pink']     { background: var(--project-pink); }
@@ -351,15 +366,18 @@ button {
 .project-dot[data-color='purple']   { background: var(--project-purple); }
 .project-dot[data-color='stone']    { background: var(--project-stone); }
 
-.nav-item[aria-current='true'] .project-dot {
-  border-color: #ffffff;
+.nav-dot-slot {
+  width: 16px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 
-/* --- Project editing ------------------------------------------------------ */
+/* --- Project rows, with their edit affordance ----------------------------- */
 
 .nav-row {
   display: flex;
-  align-items: stretch;
+  align-items: center;
 }
 
 .nav-row .nav-item {
@@ -369,8 +387,8 @@ button {
 
 .nav-edit {
   opacity: 0;
-  padding: 0 var(--sp-sm);
-  color: var(--text-chrome);
+  padding: 0 6px;
+  color: var(--muted);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -382,258 +400,532 @@ button {
 }
 
 .nav-edit:hover {
-  color: var(--brand-orange);
+  color: var(--green-text);
 }
 
 .project-editor {
-  border: var(--stroke-width) solid var(--stroke);
-  background: var(--bg-surface);
-  padding: var(--sp-sm);
-  margin: var(--sp-xs) 0;
+  border: 1px solid var(--line-strong);
+  background: var(--field);
+  border-radius: var(--r-item);
+  padding: 10px;
+  margin: var(--sp-1) 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-sm);
-}
-
-.project-editor .attr-control {
-  width: 100%;
+  gap: 10px;
 }
 
 .swatch-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: var(--sp-xs);
+  gap: 6px;
 }
 
-/* Swatches borrow .project-dot for the colour mapping, which carries a fixed
-   10px box. Override it or they render as tiny dots adrift in the grid. */
 .swatch {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  border: var(--stroke-width) solid var(--stroke);
+  border-radius: var(--r-tag);
+  border: 1px solid var(--line-strong);
   padding: 0;
 }
 
-/* Selected reads as a ring punched out of the middle — no radius, no glow. */
 .swatch[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 3px var(--bg-surface);
-}
-
-.swatch:hover {
-  box-shadow: 2px 2px 0 var(--stroke);
+  outline: 2px solid var(--green-text);
+  outline-offset: 1px;
 }
 
 .editor-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-sm);
-}
-
-.text-button {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-  padding: var(--sp-xs) 0;
-  border-bottom: var(--stroke-width) solid transparent;
-}
-
-.text-button:hover {
-  color: var(--brand-orange);
-  border-bottom-color: var(--brand-orange);
+  gap: var(--sp-2);
 }
 
 .editor-warning {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-  line-height: var(--leading-tight);
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
 }
+
+.text-button {
+  font-size: 12px;
+  color: var(--muted);
+  padding: var(--sp-1) 0;
+}
+
+.text-button:hover {
+  color: var(--green-text);
+}
+
+/* --- Sidebar footer ------------------------------------------------------- */
 
 .sidebar-footer {
   margin-top: auto;
-  padding-top: var(--sp-md);
-  border-top: var(--stroke-width) solid var(--stroke);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-sm);
-  align-items: flex-start;
+  align-items: center;
+  gap: 10px;
+}
+
+.avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: var(--selected-bg);
+  color: var(--green-text);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .user-email {
-  font-size: var(--text-xs);
-  color: var(--text-chrome);
-  max-width: 100%;
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* ==========================================================================
-   Capture
-
-   The single most important control in the app. Autofocused, always at the
-   top, never inside a modal.
-   ========================================================================== */
-
-.capture {
-  margin-bottom: var(--sp-xl);
-}
-
-.capture-field {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-md);
-  background: var(--bg-surface);
-  border: var(--stroke-width) solid var(--stroke);
-  padding: var(--sp-md);
-}
-
-.capture-field:focus-within {
-  box-shadow: var(--offset-shadow);
-}
-
-/* The dread thunk: on Enter the field presses down into its own shadow and
-   springs back, like stamping a form you would rather not have filled in. */
-@keyframes capture-thunk {
-  0%   { transform: translate(0, 0);   box-shadow: var(--offset-shadow); }
-  45%  { transform: translate(4px, 4px); box-shadow: 0 0 0 var(--brand-navy); }
-  100% { transform: translate(0, 0);   box-shadow: var(--offset-shadow); }
-}
-
-.capture-field[data-thunk='true'] {
-  animation: capture-thunk var(--thunk-ms) var(--ease-out);
-}
-
-.capture-input {
-  flex: 1;
-  border: none;
-  background: none;
-  font-size: var(--text-md);
-  outline: none;
-  min-width: 0;
-}
-
-.capture-input::placeholder {
-  color: var(--text-chrome);
-}
-
-.capture-hint {
-  font-size: var(--text-sm);
-  color: var(--text-chrome);
+.theme-toggle {
   flex-shrink: 0;
+  color: var(--muted);
+  padding: 4px;
+  border-radius: var(--r-tag);
+  display: grid;
+  place-items: center;
 }
 
-/* The attribute row stays collapsed until someone actually reaches for it. */
-.capture-attrs {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-sm);
-  padding-top: var(--sp-sm);
-  flex-wrap: wrap;
-}
-
-.attr-toggle {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-  padding: var(--sp-xs) 0;
-  border-bottom: var(--stroke-width) solid transparent;
-}
-
-.attr-toggle:hover {
-  color: var(--brand-orange);
-  border-bottom-color: var(--brand-orange);
-}
-
-.attr-control {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+.theme-toggle:hover {
   color: var(--text);
-  background: var(--bg-surface);
-  border: var(--stroke-width) solid var(--stroke);
-  padding: var(--sp-xs) var(--sp-sm);
-  outline: none;
-}
-
-.attr-control:focus {
-  box-shadow: var(--offset-shadow);
 }
 
 /* ==========================================================================
-   Task list
+   Title row
    ========================================================================== */
 
 .view-header {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-md);
-  margin-bottom: var(--sp-md);
+  gap: var(--sp-3);
+  flex-wrap: wrap;
 }
 
 .view-title {
-  font-family: var(--font-serif);
-  font-size: var(--text-xl);
+  font-family: var(--font-display);
+  font-size: 44px;
   font-weight: 400;
-  line-height: 1.1;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--text);
 }
 
 .view-count {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.view-count .num {
+  color: var(--green-text);
+}
+
+/* ==========================================================================
+   Add-task bar
+   ========================================================================== */
+
+.capture-field {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 56px;
+  padding: 6px 6px 6px 18px;
+  border-radius: var(--r-field);
+  background: var(--field);
+  border: 1px solid var(--line-strong);
+}
+
+.capture-field:focus-within {
+  border-color: var(--selected-border);
+}
+
+.capture-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  outline: none;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.capture-input::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+
+.capture-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
+}
+
+.tag {
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r-tag);
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.tag:hover,
+.tag[aria-pressed='true'] {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: 44px;
+  padding: 0 18px;
+  border-radius: var(--r-item);
+  border: none;
+  background: var(--green);
+  color: var(--on-green);
+  font-size: 13px;
+  font-weight: 500;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.button:hover {
+  filter: brightness(1.08);
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.button[data-variant='ghost'] {
+  background: none;
+  color: var(--muted);
+  height: auto;
+  padding: var(--sp-1) 0;
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.button[data-variant='ghost']:hover {
+  color: var(--text);
+  filter: none;
+}
+
+.button[data-variant='outline'] {
+  background: none;
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+}
+
+.button[data-variant='outline']:hover {
+  border-color: var(--selected-border);
+  filter: none;
+}
+
+/* The attribute row sits under the bar and stays collapsed until used. */
+.capture-attrs {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-top: var(--sp-2);
+}
+
+.attr-control {
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-tag);
+  padding: 4px 8px;
+  outline: none;
+}
+
+.attr-control:focus {
+  border-color: var(--selected-border);
+}
+
+/* ==========================================================================
+   Task sections and rows
+   ========================================================================== */
+
+.task-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.section-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: var(--sp-1);
+}
+
+.section-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.section-count {
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .task-list {
   list-style: none;
-  border: var(--stroke-width) solid var(--stroke);
-  background: var(--bg-surface);
 }
 
-.task-row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  background: var(--bg-surface);
-  align-items: start;
-  gap: var(--sp-md);
-  padding: var(--sp-md);
-  position: relative;
-  cursor: pointer;
-}
-
-/* Rules between rows only, so the list reads as one block rather than a stack
-   of separate cards. Adjacent 2px borders would double up to 4px. */
 .task-slot {
   list-style: none;
   position: relative;
 }
 
-.task-slot + .task-slot > .task-row {
-  border-top: var(--stroke-width) solid var(--stroke);
+.task-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 52px;
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
 }
-
-/* --- Dragging ------------------------------------------------------------
-   Manual ordering, offered in All and project views only. Today is driven by
-   dates and Done is a record of what happened; hand-ordering either would be
-   meaningless and the drag would appear to fail when the view re-sorted. */
 
 .task-row[data-draggable='true'] {
   grid-template-columns: auto auto 1fr auto;
 }
 
-/* The handle adds a column, so the in-place editor has one more to clear. */
+/* Priority is not drawn in the artboards. Kept as a restrained left edge. */
+.task-row[data-priority] {
+  padding-left: 10px;
+  position: relative;
+}
+
+.task-row[data-priority]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+}
+
+.task-row[data-priority='high']::before   { background: var(--priority-high); }
+.task-row[data-priority='medium']::before { background: var(--priority-medium); }
+.task-row[data-priority='low']::before    { background: var(--priority-low); }
+
+/* 16px box, 32x44 hit area — the spec's minimum. */
+.task-checkbox {
+  position: relative;
+  width: 32px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: transparent;
+  margin-left: -8px;
+}
+
+.task-checkbox::after {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid var(--green-text);
+  pointer-events: none;
+}
+
+.task-checkbox svg {
+  position: relative;
+  z-index: 1;
+}
+
+.task-checkbox:hover {
+  color: rgb(63 163 111 / 0.45);
+}
+
+.task-checkbox[data-checked='true'] {
+  color: var(--on-green);
+}
+
+.task-checkbox[data-checked='true']::after {
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.task-body {
+  min-width: 0;
+}
+
+.task-title {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+input.task-title {
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid var(--line-strong);
+  background: none;
+  outline: none;
+  white-space: normal;
+}
+
+input.task-title:focus {
+  border-bottom-color: var(--green-text);
+}
+
+.task-row[data-done='true'] .task-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.task-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.task-meta:empty {
+  display: none;
+}
+
+.task-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.task-due[data-overdue='true'] {
+  color: var(--warn);
+}
+
+.task-stale {
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.task-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  flex-shrink: 0;
+}
+
+.task-row:hover .task-actions,
+.task-row:focus-within .task-actions {
+  opacity: 1;
+}
+
+.icon-button {
+  color: var(--muted);
+  padding: 6px;
+  border-radius: var(--r-tag);
+  display: grid;
+  place-items: center;
+}
+
+.icon-button:hover {
+  color: var(--text);
+}
+
+.icon-button[data-danger='true']:hover {
+  color: var(--warn);
+}
+
+/* --- In-place editor ------------------------------------------------------ */
+
+.task-row:has(.task-editor) {
+  align-items: start;
+}
+
+.task-editor {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  cursor: default;
+}
+
 .task-row[data-draggable='true'] .task-editor {
   grid-column: 3 / -1;
 }
 
+.task-notes {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-item);
+  padding: var(--sp-2);
+  outline: none;
+}
+
+.task-notes:focus {
+  border-color: var(--green-text);
+}
+
+.editor-row {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ==========================================================================
+   Dragging
+   ========================================================================== */
+
 .drag-handle {
   display: grid;
   place-items: center;
-  padding: var(--sp-xs) 2px;
-  margin-top: 2px;
-  color: var(--text-chrome);
+  padding: 6px 2px;
+  color: var(--muted);
   cursor: grab;
   opacity: 0;
-  /* Without this the browser scrolls the page instead of starting a drag. */
   touch-action: none;
 }
 
@@ -651,196 +943,268 @@ button {
   cursor: grabbing;
 }
 
-/* Lifted clear of the list: shadowed, above its neighbours, and following the
-   pointer via an inline transform. */
 .task-row[data-dragging='true'] {
-  box-shadow: var(--offset-shadow);
+  background: var(--field);
+  border-radius: var(--r-item);
+  box-shadow: var(--glass-shadow);
+  opacity: 0.9;
   z-index: 5;
   cursor: grabbing;
-  /* Translucent enough that the seam beneath still reads. */
-  opacity: 0.9;
-  /* A running entry animation would own `transform` and `opacity` outright —
-     keyframes beat inline styles — and fight the lift. */
-  animation: none;
 }
 
 .task-list[data-dragging='true'] .task-row {
   cursor: grabbing;
 }
 
-/* The seam it would drop into.
-
-   Absolutely positioned on purpose: in the flow it would push rows down, move
-   every midpoint, and make the target index oscillate under the pointer.
-
-   It runs past the left edge of the list because the handle sits at the row's
-   vertical centre, so the lifted row always covers the exact seam it is
-   pointing at. The overhang is the part you can actually see. */
+/* Runs past the left edge: the handle sits at the row's centre, so the lifted
+   row covers the very seam it points at. The overhang is what you can see. */
 .drop-line {
   position: absolute;
-  left: calc(var(--sp-md) * -1);
+  left: -14px;
   right: 0;
   top: -1px;
-  height: var(--stroke-width);
-  background: var(--brand-orange);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--green-text);
   z-index: 4;
 }
 
-/* A solid nub in the margin, clear of the row entirely. */
 .drop-line::before {
   content: '';
   position: absolute;
   left: 0;
-  top: -3px;
-  width: var(--sp-sm);
-  height: var(--sp-sm);
-  background: var(--brand-orange);
-}
-
-.task-row:hover {
-  background: var(--bg-hover);
-}
-
-/* Priority: a thin bar on the leading edge. Quiet by design. */
-.task-row[data-priority]::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
+  top: -2px;
   width: 6px;
-  transition: width 90ms var(--ease-out);
+  height: 6px;
+  border-radius: 2px;
+  background: var(--green-text);
 }
 
-/* Barely subliminal. You feel it more than see it. */
-.task-row:hover[data-priority]::before {
-  width: 9px;
+/* ==========================================================================
+   Empty states
+   ========================================================================== */
+
+.empty {
+  padding: var(--sp-7) var(--sp-4);
+  text-align: center;
+  position: relative;
 }
 
-.task-row[data-priority='high']::before   { background: var(--priority-high); }
-.task-row[data-priority='medium']::before { background: var(--priority-medium); }
-.task-row[data-priority='low']::before    { background: var(--priority-low); }
-
-/* Square, 2px stroke, white fill — the icon rule from DESIGN.md. Never round:
-   the no-radius rule covers every interactive element, checkboxes included. */
-.task-checkbox {
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-  border: var(--stroke-width) solid var(--stroke);
-  background: var(--bg-surface);
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  color: transparent;
-}
-
-/* Ghost tick: show the outcome faintly before they commit to it. */
-.task-checkbox:hover {
-  box-shadow: 3px 3px 0 var(--light-salmon);
-  color: rgb(13 55 100 / 0.28);
-}
-
-.task-checkbox[data-checked='true'] {
-  background: var(--done);
-  color: #ffffff;
-}
-
-.task-body {
-  min-width: 0;
-}
-
-.task-title {
-  font-size: var(--text-sm);
-  line-height: var(--leading-tight);
+.empty-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
   color: var(--text);
-  word-break: break-word;
-  /* Shrink-wrap the text so the completion strike ends at the last word rather
-     than running the full width of the row. Still wraps at the row edge. */
-  width: fit-content;
-  max-width: 100%;
+  margin-bottom: var(--sp-2);
 }
 
-/* Expanding a row swaps the title for an input. Two things matter here: an
-   explicit width (or it falls back to ~20 characters and clips) and a visible
-   underline. Without the underline it looks identical to the static title and
-   nobody discovers that the row is editable. */
-input.task-title {
-  width: 100%;
-  padding: 0 0 var(--sp-xs);
-  border: none;
-  border-bottom: var(--stroke-width) solid var(--stroke);
-  background: none;
-  outline: none;
+.empty-hint {
+  font-size: 13px;
+  color: var(--muted);
 }
 
-input.task-title:focus {
-  border-bottom-color: var(--brand-orange);
-}
-
-.task-row[data-done='true'] .task-title {
-  color: var(--text-secondary);
-  text-decoration: line-through;
-}
-
-.task-meta {
+.empty-marks {
   display: flex;
-  align-items: center;
-  gap: var(--sp-md);
-  margin-top: var(--sp-xs);
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
+  justify-content: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-5);
 }
 
-.task-meta:empty {
-  display: none;
+.empty-marks span {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--green-text);
+  opacity: 0.5;
+  animation: mark-drift 2.4s ease-in-out infinite;
 }
 
-.task-meta-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-xs);
+.empty-marks span:nth-child(2) { animation-delay: 300ms; }
+.empty-marks span:nth-child(3) { animation-delay: 600ms; }
+
+@keyframes mark-drift {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-5px); }
 }
 
-.task-due[data-overdue='true'] {
-  color: var(--overdue);
+/* ==========================================================================
+   Done summary
+   ========================================================================== */
+
+.done-summary {
+  border: 1px solid var(--line-strong);
+  background: var(--field);
+  border-radius: var(--r-field);
+  padding: var(--sp-5);
 }
 
-.task-actions {
+.done-headline {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--text);
+  margin-bottom: var(--sp-5);
+}
+
+.done-stats {
   display: flex;
-  gap: var(--sp-xs);
-  opacity: 0;
+  gap: var(--sp-7);
+  flex-wrap: wrap;
 }
 
-.task-row:hover .task-actions,
-.task-row:focus-within .task-actions {
-  opacity: 1;
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
 }
 
-.icon-button {
-  color: var(--text-chrome);
-  padding: var(--sp-xs);
+.stat-value {
+  font-family: var(--font-ui);
+  font-size: 30px;
+  line-height: 1;
+  color: var(--green-text);
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ==========================================================================
+   Messages
+   ========================================================================== */
+
+.nudge,
+.error-note {
+  font-size: 13px;
+  border-radius: var(--r-item);
+  padding: 10px var(--sp-3);
+  border: 1px solid var(--line-strong);
+  background: var(--field);
+}
+
+.nudge {
+  color: var(--muted);
+  border-left: 2px solid var(--green-text);
+}
+
+.error-note {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.avalanche {
+  font-size: 12px;
+  color: var(--warn);
+}
+
+/* ==========================================================================
+   Login and interstitials
+   ========================================================================== */
+
+.centred {
+  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
+  padding: var(--sp-4);
 }
 
-.icon-button:hover {
-  color: var(--brand-orange);
+.card {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-7);
+  border-radius: var(--r-panel);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
 }
 
-/* --- Completion: the release ---------------------------------------------
-   The loudest moment in the app, and the only one with a real beat to it:
-   the row winds up left, a line sweeps through the title, then it leaves to
-   the right. Everything else in here stays quieter than this on purpose. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card {
+    background: var(--glass-solid);
+  }
+}
+
+.card-title {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+.card-text {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: var(--sp-2);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ==========================================================================
+   Mobile — not designed yet. The floating panel becomes a normal block above
+   the content, per the spec's interim instruction.
+   ========================================================================== */
+
+@media (max-width: 760px) {
+  .app {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sidebar {
+    position: static;
+    width: auto;
+    order: 2;
+    border-radius: var(--r-panel);
+    margin: 0 var(--sp-3) var(--sp-3);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--glass-solid);
+  }
+
+  /* Capture stays the first thing on screen; the whole app exists to get a
+     task down in two seconds. */
+  .main {
+    order: 1;
+    margin-left: 0;
+    padding: var(--sp-5) var(--sp-3);
+  }
+}
+
+/* ==========================================================================
+   Motion
+
+   Completion stays the loud moment. Everything else is quieter, so finishing
+   a task keeps meaning something.
+   ========================================================================== */
+
+/* --- Completion ----------------------------------------------------------- */
 
 @keyframes task-complete {
   0%   { opacity: 1; transform: translateX(0); }
-  18%  { opacity: 1; transform: translateX(-5px); }   /* wind up */
-  55%  { opacity: 1; transform: translateX(-5px); }   /* hold while it strikes */
-  100% { opacity: 0; transform: translateX(26px); }   /* release */
+  18%  { opacity: 1; transform: translateX(-5px); }
+  55%  { opacity: 1; transform: translateX(-5px); }
+  100% { opacity: 0; transform: translateX(26px); }
 }
 
-/* Press, like a rubber stamp coming down. */
 @keyframes checkbox-stamp {
   0%   { transform: scale(1); }
   40%  { transform: scale(0.8); }
@@ -857,18 +1221,20 @@ input.task-title:focus {
   pointer-events: none;
 }
 
-/* Fill immediately: the state change should read before the row leaves, not
-   after. React updates the real value once the animation has finished. */
+/* Fills immediately: the state change should read before the row leaves. */
 .task-row[data-completing='true'] .task-checkbox {
-  background: var(--done);
-  border-color: var(--done);
-  color: #ffffff;
-  box-shadow: none;
+  color: var(--on-green);
   animation: checkbox-stamp 200ms var(--ease-out);
+}
+
+.task-row[data-completing='true'] .task-checkbox::after {
+  background: var(--green);
+  border-color: var(--green);
 }
 
 .task-row[data-completing='true'] .task-title {
   position: relative;
+  white-space: normal;
 }
 
 .task-row[data-completing='true'] .task-title::after {
@@ -877,108 +1243,30 @@ input.task-title:focus {
   left: 0;
   right: 0;
   top: 50%;
-  height: 2px;
+  height: 1px;
   background: currentColor;
   transform-origin: left center;
   animation: strike-through 130ms var(--ease-out) 60ms both;
 }
 
-/* --- Arrival -------------------------------------------------------------- */
-
-/* A newly captured task drops in from above, so your eye lands where it went. */
-@keyframes row-drop {
-  from { opacity: 0; transform: translateY(-7px); }
-  to   { opacity: 1; transform: translateY(0); }
+/* A longer, louder version for the one distinction the list bothers to make. */
+@keyframes task-complete-loud {
+  0%   { opacity: 1; transform: translateX(0); }
+  18%  { opacity: 1; transform: translateX(-10px); }
+  55%  { opacity: 1; transform: translateX(-10px); }
+  100% { opacity: 0; transform: translateX(46px); }
 }
 
-.task-row[data-entering='true'] {
-  animation: row-drop var(--thunk-ms) var(--ease-out);
+.task-row[data-completing='true'][data-priority='high'] {
+  animation: task-complete-loud 420ms var(--ease-out) forwards;
 }
 
-/* Counts nudge when they change, so the number moving is noticeable without
-   being distracting. */
-@keyframes count-tick {
-  from { opacity: 0.4; transform: translateY(-3px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-.nav-item-count {
-  animation: count-tick var(--tick-ms) var(--ease-out);
-}
-
-/* --- Press ---------------------------------------------------------------
-   DESIGN.md specifies offset shadows for "hover/press states" and only hover
-   was ever built. Pressing moves the element into its own shadow, which is the
-   same physical idea as the capture thunk. Nothing in this app used to respond
-   to actually being clicked. */
-
-.button:active,
-.swatch:active {
-  transform: translate(4px, 4px);
-  box-shadow: 0 0 0 var(--brand-navy);
-}
-
-.button[data-variant='ghost']:active {
-  transform: translate(2px, 2px);
-}
-
-.nav-item:active,
-.text-button:active,
-.attr-toggle:active {
-  transform: translate(2px, 2px);
-}
-
-.icon-button:active,
-.nav-edit:active,
-.task-checkbox:active {
-  transform: translate(1px, 1px);
-}
-
-/* Nav items lean toward the cursor. Transform only — moving the border would
-   reflow the whole sidebar. */
-.nav-item {
-  transition: transform 90ms var(--ease-out);
-}
-
-.nav-item:hover {
-  transform: translateX(2px);
-}
-
-.task-row[data-priority]::before {
-  transition: width 90ms var(--ease-out);
-}
-
-.task-row:hover[data-priority]::before {
-  width: 9px;
-}
-
-/* Choosing a colour reuses the checkbox stamp, so picking one feels like the
-   same physical act as completing a task. */
-.swatch[aria-pressed='true'] {
-  animation: checkbox-stamp 200ms var(--ease-out);
-}
-
-/* --- Deletion ------------------------------------------------------------
-   Deliberately unlike completion. Completing releases the row to the right;
-   deleting collapses it downward, so the two never read as the same event.
-   --row-height is measured in JS — animating from a guessed max-height makes
-   the first half of the collapse look like nothing is happening. */
+/* --- Deletion: collapses down, never sideways ----------------------------- */
 
 @keyframes task-delete {
-  0% {
-    opacity: 1;
-    max-height: var(--row-height, 120px);
-  }
-  55% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 0;
-    max-height: 0;
-    padding-top: 0;
-    padding-bottom: 0;
-    border-top-width: 0;
-  }
+  0%   { opacity: 1; max-height: var(--row-height, 120px); }
+  55%  { opacity: 0; }
+  100% { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; border-bottom-width: 0; }
 }
 
 .task-row[data-deleting='true'] {
@@ -987,38 +1275,23 @@ input.task-title:focus {
   animation: task-delete 220ms var(--ease-out) forwards;
 }
 
-/* --- Saved ---------------------------------------------------------------
-   Notes and titles save on blur and never said so. A failed save used to look
-   identical to a successful one. */
+/* --- Undo ----------------------------------------------------------------- */
 
-@keyframes save-flash {
-  0%   { border-color: var(--done); }
-  70%  { border-color: var(--done); }
-  100% { border-color: var(--stroke); }
+@keyframes task-restore {
+  from { opacity: 0.35; transform: translateX(22px); }
+  to   { opacity: 1; transform: translateX(0); }
 }
 
-.task-notes[data-saved='true'],
-input.task-title[data-saved='true'] {
-  animation: save-flash 900ms var(--ease-out);
+.task-row[data-restoring='true'] {
+  animation: task-restore 260ms var(--ease-out);
 }
 
-/* --- Error ---------------------------------------------------------------- */
+/* --- Arrival -------------------------------------------------------------- */
 
-@keyframes error-shake {
-  0%, 100% { transform: translateX(0); }
-  25%      { transform: translateX(-4px); }
-  50%      { transform: translateX(4px); }
-  75%      { transform: translateX(-2px); }
+@keyframes row-drop {
+  from { opacity: 0; transform: translateY(-7px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
-
-.error-note {
-  animation: error-shake 220ms var(--ease-out);
-}
-
-/* --- Arrival on view change ----------------------------------------------
-   The list is keyed on the view, so switching remounts these and the stagger
-   plays. Rows inside a view are keyed by task id and do not remount, so this
-   never fires on completion. Capped at five — beyond that it reads as lag. */
 
 @keyframes row-in {
   from { opacity: 0; transform: translateY(-4px); }
@@ -1034,7 +1307,7 @@ input.task-title[data-saved='true'] {
 .task-list:not([data-dragging='true']) .task-slot:nth-child(4) .task-row { animation-delay: 90ms; }
 .task-list:not([data-dragging='true']) .task-slot:nth-child(5) .task-row { animation-delay: 120ms; }
 
-/* Higher specificity than the stagger so a freshly captured task always drops
+/* Higher specificity than the stagger, so a freshly captured task always drops
    in rather than inheriting a view-change delay. */
 .task-list:not([data-dragging='true']) .task-row[data-entering='true'] {
   animation: row-drop var(--thunk-ms) var(--ease-out);
@@ -1045,111 +1318,68 @@ input.task-title[data-saved='true'] {
   animation: row-drop var(--thunk-ms) var(--ease-out);
 }
 
-/* --- Empty states --------------------------------------------------------
-   The one place ambient looping motion is allowed, because there is nothing
-   else on screen for it to compete with. */
+/* --- Capture -------------------------------------------------------------- */
 
-@keyframes empty-in {
-  from { opacity: 0; transform: translateY(6px); }
+@keyframes capture-thunk {
+  0%   { transform: translateY(0); }
+  45%  { transform: translateY(2px); }
+  100% { transform: translateY(0); }
+}
+
+.capture-field[data-thunk='true'] {
+  animation: capture-thunk var(--thunk-ms) var(--ease-out);
+}
+
+/* --- Saved, counts, errors ------------------------------------------------ */
+
+@keyframes save-flash {
+  0%, 70% { border-color: var(--green-text); }
+  100%    { border-color: var(--line-strong); }
+}
+
+.task-notes[data-saved='true'],
+input.task-title[data-saved='true'] {
+  animation: save-flash 900ms var(--ease-out);
+}
+
+@keyframes count-tick {
+  from { opacity: 0.4; transform: translateY(-3px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
-.empty-title {
-  animation: empty-in 260ms var(--ease-out) backwards;
+.nav-count {
+  animation: count-tick var(--tick-ms) var(--ease-out);
 }
 
-.empty-hint {
-  animation: empty-in 260ms var(--ease-out) 70ms backwards;
+@keyframes error-shake {
+  0%, 100% { transform: translateX(0); }
+  25%      { transform: translateX(-4px); }
+  50%      { transform: translateX(4px); }
+  75%      { transform: translateX(-2px); }
 }
 
-.empty-marks {
-  display: flex;
-  justify-content: center;
-  gap: var(--sp-sm);
-  margin-top: var(--sp-lg);
+.error-note,
+.nudge[data-shake='true'] {
+  animation: error-shake 220ms var(--ease-out);
 }
 
-.empty-marks span {
-  width: 10px;
-  height: 10px;
-  border: var(--stroke-width) solid var(--stroke);
-  animation: mark-drift 2.4s ease-in-out infinite;
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
-.empty-marks span:nth-child(1) { background: var(--pastel-mint); }
-.empty-marks span:nth-child(2) { background: var(--baby-blue-eyes); animation-delay: 300ms; }
-.empty-marks span:nth-child(3) { background: var(--light-salmon); animation-delay: 600ms; }
-
-@keyframes mark-drift {
-  0%, 100% { transform: translateY(0); }
-  50%      { transform: translateY(-5px); }
+.nudge {
+  animation: fade-up 200ms var(--ease-out);
 }
 
-/* --- Confetti ------------------------------------------------------------
-   Hard-edged squares, no blur and no physics, so it falls out of the design
-   system rather than fighting it. Only fires when you clear a whole view —
-   rare enough to stay charming, and the one thing allowed to be louder than a
-   single completion. */
+/* ==========================================================================
+   Full-page moments
 
-.confetti {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  /* Behind the copy. A celebration that obscures the message it is celebrating
-     is just noise. */
-  z-index: 0;
-}
-
-.empty-title,
-.empty-hint,
-.empty-marks {
-  position: relative;
-  z-index: 1;
-}
-
-.confetti-piece {
-  position: absolute;
-  top: -16px;
-  width: 9px;
-  height: 9px;
-  border: 2px solid var(--stroke);
-  animation: confetti-fall var(--fall-ms, 900ms) var(--ease-out) var(--fall-delay, 0ms) forwards;
-}
-
-@keyframes confetti-fall {
-  0% {
-    opacity: 1;
-    transform: translateY(0) rotate(0deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(var(--fall-distance, 220px)) rotate(var(--fall-rotate, 90deg));
-  }
-}
-
-/* --- Inverted mode -------------------------------------------------------
-   Unlocked with the konami sequence. Not invented: DESIGN.md specifies
-   "Inverted mode: pastel on solid background (baby-cyan on navy)". Only the
-   role tokens move — the brand colours themselves stay exactly as defined. */
-
-[data-theme='inverted'] {
-  --bg: #0a2b50;
-  --bg-surface: #0d3764;
-  --bg-section: #082542;
-  --bg-hover: #114b86;
-  --bg-nested: #082542;
-
-  --stroke: var(--eggshell);
-  --text: var(--eggshell);
-  --text-secondary: rgb(245 240 227 / 0.72);
-  --text-chrome: rgb(245 240 227 / 0.5);
-
-  --accent: var(--baby-cyan);
-  --offset-shadow: 4px 4px 0 var(--eggshell);
-}
-
-/* --- Full-page takeover --------------------------------------------------- */
+   Rebuilt for this brand. The old version swept twelve pastel bars across the
+   screen, which belonged entirely to the previous look. This one is the page's
+   own background brought forward under glass, with the mark, the display face
+   and a single green accent.
+   ========================================================================== */
 
 .takeover {
   position: fixed;
@@ -1158,64 +1388,94 @@ input.task-title[data-saved='true'] {
   display: grid;
   place-items: center;
   cursor: pointer;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  animation: takeover-in 320ms var(--ease-out) both;
 }
 
-.takeover-sweep {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  overflow: hidden;
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .takeover { background: var(--bg); }
 }
 
-.takeover-sweep span {
-  flex: 1;
-  animation-duration: var(--dur, 2600ms);
-  animation-timing-function: var(--ease-out);
-  animation-fill-mode: forwards;
-  animation-delay: calc(var(--i) * 22ms);
+@keyframes takeover-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
-/* Alternating direction reads as the page closing over you, rather than a
-   single wipe passing across it. */
-.takeover-sweep span:nth-child(odd) {
-  animation-name: bar-close-up;
+.takeover-copy {
+  position: relative;
+  text-align: center;
+  padding: var(--sp-5);
+  max-width: min(90vw, 30em);
+  animation: copy-hold var(--dur, 2600ms) linear forwards;
 }
 
-.takeover-sweep span:nth-child(even) {
-  animation-name: bar-close-down;
+@keyframes copy-hold {
+  0%, 85% { opacity: 1; transform: translateY(0); }
+  100%    { opacity: 0; transform: translateY(-14px); }
 }
 
-.takeover-sweep span:nth-child(1)  { background: var(--baby-pink); }
-.takeover-sweep span:nth-child(2)  { background: var(--pastel-rose); }
-.takeover-sweep span:nth-child(3)  { background: var(--light-salmon); }
-.takeover-sweep span:nth-child(4)  { background: var(--yellow); }
-.takeover-sweep span:nth-child(5)  { background: var(--pastel-sand); }
-.takeover-sweep span:nth-child(6)  { background: var(--pastel-mint); }
-.takeover-sweep span:nth-child(7)  { background: var(--powder-blue); }
-.takeover-sweep span:nth-child(8)  { background: var(--baby-cyan); }
-.takeover-sweep span:nth-child(9)  { background: var(--baby-blue-eyes); }
-.takeover-sweep span:nth-child(10) { background: var(--pastel-lavender); }
-.takeover-sweep span:nth-child(11) { background: var(--baby-purple); }
-.takeover-sweep span:nth-child(12) { background: var(--pastel-stone); }
-
-/* Percentage stops rather than fixed times, so the whole sequence stretches
-   with --dur and the hold gets longer on the moments worth reading. */
-@keyframes bar-close-up {
-  0%   { transform: translateY(100%); }
-  15%  { transform: translateY(0); }
-  84%  { transform: translateY(0); }
-  100% { transform: translateY(-100%); }
+.takeover-mark {
+  width: 44px;
+  height: auto;
+  margin: 0 auto var(--sp-5);
+  display: block;
+  animation: fade-up 460ms var(--ease-out) 60ms backwards;
 }
 
-@keyframes bar-close-down {
-  0%   { transform: translateY(-100%); }
-  15%  { transform: translateY(0); }
-  84%  { transform: translateY(0); }
-  100% { transform: translateY(100%); }
+.takeover-kicker {
+  font-size: 12px;
+  color: var(--green-text);
+  letter-spacing: 0.16em;
+  margin-bottom: var(--sp-3);
+  animation: kicker-in 460ms var(--ease-out) 140ms backwards;
 }
 
-/* --- Burst ---------------------------------------------------------------
-   Thrown outward from the centre on celebratory moments only. */
+@keyframes kicker-in {
+  from { opacity: 0; letter-spacing: 0.45em; }
+  to   { opacity: 1; letter-spacing: 0.16em; }
+}
+
+.takeover-title {
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 7vw, 3.6rem);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+/* A word at a time. `white-space: pre` keeps the trailing space an
+   inline-block would otherwise collapse. */
+.takeover-title span {
+  display: inline-block;
+  white-space: pre;
+  animation: word-rise 560ms var(--ease-out) backwards;
+  animation-delay: calc(260ms + var(--w) * 80ms);
+}
+
+@keyframes word-rise {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.takeover-subtitle {
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: var(--sp-4);
+  animation: fade-up 520ms var(--ease-out) 880ms backwards;
+}
+
+.takeover-dismiss {
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.7;
+  margin-top: var(--sp-7);
+  animation: fade-up 520ms var(--ease-out) 1300ms backwards;
+}
+
+/* --- Burst ---------------------------------------------------------------- */
 
 .takeover-burst {
   position: absolute;
@@ -1227,132 +1487,51 @@ input.task-title[data-saved='true'] {
 
 .takeover-burst span {
   position: absolute;
-  width: 12px;
-  height: 12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
   animation: burst-out 1000ms var(--ease-out) var(--bd, 300ms) backwards;
 }
 
 @keyframes burst-out {
-  0% {
-    opacity: 0;
-    transform: translate(0, 0) rotate(0deg) scale(0.3);
-  }
-  25% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--bx), var(--by)) rotate(var(--br)) scale(1);
-  }
+  0%   { opacity: 0; transform: translate(0, 0) rotate(0deg) scale(0.3); }
+  25%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--bx), var(--by)) rotate(var(--br)) scale(1); }
 }
 
-.takeover-copy {
+/* --- Confetti ------------------------------------------------------------- */
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -16px;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  animation: confetti-fall var(--fall-ms, 900ms) var(--ease-out) var(--fall-delay, 0ms) forwards;
+}
+
+@keyframes confetti-fall {
+  0%   { opacity: 1; transform: translateY(0) rotate(0deg); }
+  100% { opacity: 0; transform: translateY(var(--fall-distance, 220px)) rotate(var(--fall-rotate, 90deg)); }
+}
+
+/* Behind the copy — a celebration that hides the message is just noise. */
+.empty-title,
+.empty-hint,
+.empty-marks {
   position: relative;
-  text-align: center;
-  padding: var(--sp-lg);
-  max-width: min(90vw, 30em);
-  /* Holds at full opacity until late, then leaves. The individual pieces each
-     arrive on their own delay underneath this. */
-  animation: copy-hold var(--dur, 2600ms) linear forwards;
+  z-index: 1;
 }
 
-@keyframes copy-hold {
-  0%, 85%  { opacity: 1; transform: translateY(0); }
-  100%     { opacity: 0; transform: translateY(-14px); }
-}
-
-/* Tracking closing in is a mono idiom, and it gives the kicker something to do
-   other than fade. */
-.takeover-kicker {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: 0.18em;
-  color: rgb(13 55 100 / 0.55);
-  margin-bottom: var(--sp-md);
-  animation: kicker-in 460ms var(--ease-out) 120ms backwards;
-}
-
-@keyframes kicker-in {
-  from { opacity: 0; letter-spacing: 0.5em; }
-  to   { opacity: 1; letter-spacing: 0.18em; }
-}
-
-.takeover-title {
-  font-family: var(--font-serif);
-  font-size: clamp(2.2rem, 8vw, 4.2rem);
-  line-height: 1.03;
-  color: var(--brand-navy);
-}
-
-/* A word at a time. `white-space: pre` keeps the trailing space, which an
-   inline-block would otherwise collapse and run the words together. */
-.takeover-title span {
-  display: inline-block;
-  white-space: pre;
-  animation: word-rise 560ms var(--ease-out) backwards;
-  animation-delay: calc(240ms + var(--w) * 80ms);
-}
-
-@keyframes word-rise {
-  from { opacity: 0; transform: translateY(28px) rotate(-3deg); }
-  to   { opacity: 1; transform: translateY(0) rotate(0deg); }
-}
-
-.takeover-subtitle {
-  font-size: var(--text-sm);
-  color: rgb(13 55 100 / 0.72);
-  margin-top: var(--sp-md);
-  animation: fade-up 520ms var(--ease-out) 880ms backwards;
-}
-
-.takeover-dismiss {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.08em;
-  color: rgb(13 55 100 / 0.38);
-  margin-top: var(--sp-2xl);
-  animation: fade-up 520ms var(--ease-out) 1300ms backwards;
-}
-
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-/* --- Nudges --------------------------------------------------------------
-   Ephemeral one-liners. Never an error, so they do not borrow the error
-   styling — a marker rather than an alarm. */
-
-.nudge {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-  border-left: var(--stroke-width) solid var(--brand-orange);
-  padding: var(--sp-xs) var(--sp-sm);
-  margin-bottom: var(--sp-md);
-  animation: empty-in 200ms var(--ease-out);
-}
-
-.nudge[data-shake='true'] {
-  animation: error-shake 300ms var(--ease-out);
-}
-
-.avalanche {
-  font-size: var(--text-xs);
-  color: var(--brand-orange);
-  margin-bottom: var(--sp-md);
-}
-
-.task-stale {
-  color: var(--text-chrome);
-}
-
-.view-count {
-  user-select: none;
-}
-
-/* --- Idle drift ----------------------------------------------------------
-   The only thing in the app that moves without being asked. Kept slow and
-   sparse so it reads as the app resting rather than as something broken. */
+/* --- Idle drift ----------------------------------------------------------- */
 
 .idle-drift {
   position: fixed;
@@ -1364,64 +1543,51 @@ input.task-title[data-saved='true'] {
 
 .idle-drift span {
   position: absolute;
-  width: 14px;
-  height: 14px;
-  border: var(--stroke-width) solid var(--stroke);
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--green-text);
+  opacity: 0.35;
   animation: idle-cross 26s linear infinite;
 }
 
-.idle-drift span:nth-child(1) { top: 18%; background: var(--pastel-mint); }
-.idle-drift span:nth-child(2) { top: 46%; background: var(--baby-blue-eyes); animation-delay: -9s; }
-.idle-drift span:nth-child(3) { top: 74%; background: var(--light-salmon); animation-delay: -18s; }
+.idle-drift span:nth-child(1) { top: 18%; }
+.idle-drift span:nth-child(2) { top: 46%; animation-delay: -9s; }
+.idle-drift span:nth-child(3) { top: 74%; animation-delay: -18s; }
 
 @keyframes idle-cross {
   from { transform: translate(-8vw, 0) rotate(0deg); }
   to   { transform: translate(108vw, -6vh) rotate(180deg); }
 }
 
-/* --- Completion variants -------------------------------------------------- */
+/* ==========================================================================
+   Reduced motion
 
-/* Finishing something you marked urgent should not feel identical to finishing
-   anything else — it is the one distinction the list bothers to make. */
-@keyframes task-complete-loud {
-  0%   { opacity: 1; transform: translateX(0); }
-  18%  { opacity: 1; transform: translateX(-10px); }
-  55%  { opacity: 1; transform: translateX(-10px); }
-  100% { opacity: 0; transform: translateX(46px); }
-}
+   All of the above is optional. Completion still collapses the row and
+   deletion still removes it, so the list stays correct — they just do it
+   instantly.
+   ========================================================================== */
 
-.task-row[data-completing='true'][data-priority='high'] {
-  animation: task-complete-loud 420ms var(--ease-out) forwards;
-}
-
-/* Putting one back reads as an undo rather than a silent reappearance. */
-@keyframes task-restore {
-  from { opacity: 0.35; transform: translateX(22px); }
-  to   { opacity: 1; transform: translateX(0); }
-}
-
-.task-row[data-restoring='true'] {
-  animation: task-restore 260ms var(--ease-out);
-}
-
-/* Every bit of delight above is optional. Completion still collapses the row
-   and deletion still removes it, so the list stays correct — they just do it
-   instantly. */
 @media (prefers-reduced-motion: reduce) {
   .task-row[data-completing='true'],
   .task-row[data-deleting='true'],
   .task-row[data-entering='true'],
+  .task-row[data-restoring='true'],
   .task-list .task-row,
   .nav-row[data-entering='true'],
   .capture-field[data-thunk='true'],
-  .nav-item-count,
+  .nav-count,
   .error-note,
-  .empty-title,
-  .empty-hint,
-  .done-summary,
-  .swatch[aria-pressed='true'],
+  .nudge,
   .task-notes[data-saved='true'],
-  input.task-title[data-saved='true'] {
+  input.task-title[data-saved='true'],
+  .takeover,
+  .takeover-copy,
+  .takeover-title span,
+  .takeover-kicker,
+  .takeover-mark,
+  .takeover-subtitle,
+  .takeover-dismiss {
     animation-duration: 1ms;
     animation-delay: 0ms;
   }
@@ -1432,280 +1598,50 @@ input.task-title[data-saved='true'] {
     animation-delay: 0ms;
   }
 
-  .task-row[data-restoring='true'],
-  .nudge,
-  .takeover-copy {
-    animation-duration: 1ms;
-    animation-delay: 0ms;
+  .takeover-kicker {
+    letter-spacing: 0.16em;
   }
 
-  /* The takeover still appears, still reads, and still dismisses itself — it
-     just arrives all at once instead of assembling. */
-  .takeover-sweep span,
-  .takeover-title span,
-  .takeover-kicker,
-  .takeover-subtitle,
-  .takeover-dismiss {
-    animation: none;
-    transform: none;
-    opacity: 1;
-    letter-spacing: 0.18em;
-  }
-
-  .takeover-title span {
-    letter-spacing: normal;
-  }
-
-  .takeover-burst {
-    display: none;
-  }
-
-  /* Ambient loops are the first thing to go. */
+  /* Ambient loops go entirely. */
   .empty-marks span,
   .confetti-piece,
-  .idle-drift span {
+  .idle-drift span,
+  .takeover-burst span {
     animation: none;
   }
 
   .confetti,
-  .idle-drift {
+  .idle-drift,
+  .takeover-burst {
     display: none;
   }
-
-  .nav-item,
-  .task-row[data-priority]::before {
-    transition: none;
-  }
-
-  .nav-item:hover {
-    transform: none;
-  }
-}
-
-/* --- Expanded editor ------------------------------------------------------ */
-
-.task-row:has(.task-editor) {
-  background: var(--bg-nested);
-}
-
-.task-editor {
-  grid-column: 2 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-sm);
-  margin-top: var(--sp-sm);
-  cursor: default;
-}
-
-.task-notes {
-  width: 100%;
-  min-height: 72px;
-  resize: vertical;
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  background: var(--bg-surface);
-  border: var(--stroke-width) solid var(--stroke);
-  padding: var(--sp-sm);
-  outline: none;
-}
-
-.task-notes:focus {
-  box-shadow: var(--offset-shadow);
-}
-
-.editor-row {
-  display: flex;
-  gap: var(--sp-sm);
-  flex-wrap: wrap;
-  align-items: center;
 }
 
 /* ==========================================================================
-   Empty states
+   Theme-aware artwork
 
-   Say what to do next, never "nothing here".
+   Both lockups ship in the markup so the correct one is painted immediately,
+   with no flash while JavaScript works out the theme.
    ========================================================================== */
 
-.empty {
-  padding: var(--sp-2xl) var(--sp-md);
-  text-align: center;
-  /* Anchors the confetti, which is absolutely positioned within this block. */
-  position: relative;
+.brand img[data-variant='dark'] { display: none; }
+.brand img[data-variant='light'] { display: block; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .brand img[data-variant='light'] { display: none; }
+  :root:not([data-theme='light']) .brand img[data-variant='dark'] { display: block; }
 }
 
-.empty-title {
-  font-family: var(--font-serif);
-  font-size: 1.25rem;
-  color: var(--text);
-  margin-bottom: var(--sp-sm);
+:root[data-theme='dark'] .brand img[data-variant='light'] { display: none; }
+:root[data-theme='dark'] .brand img[data-variant='dark'] { display: block; }
+
+.takeover-mark[data-variant='dark'] { display: none; }
+.takeover-mark[data-variant='light'] { display: block; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .takeover-mark[data-variant='light'] { display: none; }
+  :root:not([data-theme='light']) .takeover-mark[data-variant='dark'] { display: block; }
 }
 
-.empty-hint {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-}
-
-/* ==========================================================================
-   Done summary
-
-   The Done view is a record of finished work, so it should feel like one.
-   Navy on powder-blue is a sanctioned pairing in DESIGN.md — solid on pastel.
-   ========================================================================== */
-
-.done-summary {
-  border: var(--stroke-width) solid var(--stroke);
-  background: var(--powder-blue);
-  padding: var(--sp-lg);
-  margin-bottom: var(--sp-xl);
-  animation: empty-in 300ms var(--ease-out) backwards;
-}
-
-.done-headline {
-  font-family: var(--font-serif);
-  font-size: 1.5rem;
-  line-height: 1.15;
-  color: var(--brand-navy);
-  margin-bottom: var(--sp-lg);
-}
-
-/* The three read as a set, so keeping them on one line matters more than the
-   generous gap. Measured: they need ~195px, which fits any real phone once the
-   gap comes down. Still wraps rather than overflowing if it has to. */
-.done-stats {
-  display: flex;
-  gap: var(--sp-lg);
-  flex-wrap: wrap;
-}
-
-@media (max-width: 380px) {
-  .done-stats {
-    gap: var(--sp-md);
-  }
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-xs);
-}
-
-.stat-value {
-  font-family: var(--font-serif);
-  font-size: 2rem;
-  line-height: 1;
-  color: var(--brand-navy);
-  /* Mono would be steadier, but these climb on mount and the serif is what
-     makes them read as an achievement rather than a readout. */
-  font-variant-numeric: tabular-nums;
-}
-
-.stat-label {
-  font-size: var(--text-xs);
-  color: rgb(13 55 100 / 0.7);
-}
-
-/* ==========================================================================
-   Buttons
-   ========================================================================== */
-
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-sm);
-  padding: var(--sp-md) var(--sp-lg);
-  border: var(--stroke-width) solid var(--stroke);
-  background: var(--bg-surface);
-  font-size: var(--text-sm);
-  color: var(--text);
-}
-
-.button:hover {
-  background: var(--bg-hover);
-  box-shadow: var(--offset-shadow);
-}
-
-.button[data-variant='primary'] {
-  background: var(--brand-orange);
-  color: #ffffff;
-}
-
-.button[data-variant='primary']:hover {
-  background: var(--brand-orange);
-}
-
-.button[data-variant='ghost'] {
-  border-color: transparent;
-  background: none;
-  color: var(--text-secondary);
-  padding: var(--sp-xs) 0;
-}
-
-.button[data-variant='ghost']:hover {
-  background: none;
-  box-shadow: none;
-  color: var(--brand-orange);
-}
-
-.button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-/* ==========================================================================
-   Login / interstitial pages
-   ========================================================================== */
-
-.centred {
-  min-height: 100vh;
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  padding: var(--sp-md);
-}
-
-.card {
-  width: 100%;
-  max-width: 380px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-lg);
-  background: var(--bg-surface);
-  border: var(--stroke-width) solid var(--stroke);
-  padding: var(--sp-xl);
-}
-
-.card-title {
-  font-family: var(--font-serif);
-  font-size: var(--text-xl);
-  font-weight: 400;
-  line-height: 1.1;
-}
-
-.card-text {
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-  margin-top: var(--sp-sm);
-}
-
-.error-note {
-  font-size: var(--text-xs);
-  color: var(--brand-orange);
-  background: var(--bg-surface);
-  border: var(--stroke-width) solid var(--brand-orange);
-  padding: var(--sp-sm) var(--sp-md);
-  margin-bottom: var(--sp-md);
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
+:root[data-theme='dark'] .takeover-mark[data-variant='light'] { display: none; }
+:root[data-theme='dark'] .takeover-mark[data-variant='dark'] { display: block; }

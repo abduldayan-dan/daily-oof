@@ -21,36 +21,25 @@ export type Draft = {
 export type Nudge = { text: string; shake?: boolean }
 
 /**
- * Rendered on the server too, so this must be the same on both sides. The
- * hour-aware set is swapped in after mount — computing the time during render
- * would mismatch whenever the server and the browser disagree about the clock.
+ * Rendered on the server too, so the first value must match on both sides. The
+ * hour-aware set is swapped in after mount — reading the clock during render
+ * would mismatch whenever server and browser disagree about the time.
  */
-const DEFAULT_PROMPTS = [
-  "what's the oof?",
-  'what are you avoiding?',
-  'go on, admit it',
-]
+const DEFAULT_PROMPTS = ['name the dread', 'what are you avoiding?', 'go on, admit it']
 
 function promptsForHour(hour: number): string[] {
-  if (hour >= 21 || hour < 5) {
-    return ['go home', 'this can wait until tomorrow', 'still up?']
-  }
-  if (hour >= 17) {
-    return ['still here?', 'one more, then?', "what's left?"]
-  }
-  if (hour >= 12) {
-    return ["what's nagging you?", 'name the dread', 'what are you avoiding?']
-  }
+  if (hour >= 21 || hour < 5) return ['go home', 'this can wait until tomorrow', 'still up?']
+  if (hour >= 17) return ['still here?', 'one more, then?', "what's left?"]
+  if (hour >= 12) return ['name the dread', "what's nagging you?", 'what are you avoiding?']
   return DEFAULT_PROMPTS
 }
 
 const PROMPT_MS = 4000
 
 /**
- * The whole app is arranged around this input. It is autofocused, it is never
- * in a modal, and Enter alone is enough to save. The attribute row below stays
- * collapsed until someone reaches for it, because every control visible here is
- * a decision the user has to skip past before typing.
+ * The bar the whole app is arranged around: autofocused, never in a modal,
+ * Enter alone saves. The three tags stay closed until reached for, because
+ * every control on show is a decision to skip past before typing.
  */
 export function Capture({
   projects,
@@ -66,64 +55,52 @@ export function Capture({
   openTasks: Task[]
   resetSignal: number
   onCreate: (draft: Draft) => void
-  /** Inline, for functional feedback that must not interrupt typing. */
+  /** Inline, for feedback that must not interrupt typing. */
   onNudge: (nudge: Nudge) => void
   /** Full-page, for anything discovered or earned. */
-  onCelebrate: (content: {
-    kicker?: string
-    title: string
-    subtitle?: string
-  }) => void
+  onCelebrate: (content: { kicker?: string; title: string; subtitle?: string }) => void
 }) {
   const [title, setTitle] = useState('')
-  const [showAttrs, setShowAttrs] = useState(false)
   const [projectId, setProjectId] = useState<string | null>(null)
-  const [dueDate, setDueDate] = useState<string>('')
+  const [dueDate, setDueDate] = useState('')
   const [priority, setPriority] = useState<Priority | ''>('')
+
+  const [showDate, setShowDate] = useState(false)
+  const [showProject, setShowProject] = useState(false)
+  const [showPriority, setShowPriority] = useState(false)
+
   const [promptIndex, setPromptIndex] = useState(0)
   const [prompts, setPrompts] = useState<string[]>(DEFAULT_PROMPTS)
   const [thunk, setThunk] = useState(false)
   const [nagIndex, setNagIndex] = useState(0)
 
-  // Captures inside the streak window, used to spot a brain-dump in progress.
   const recent = useRef<number[]>([])
-  // The duplicate warning fires once per phrase; pressing Enter again saves it.
   const warnedFor = useRef<string | null>(null)
 
   useEffect(() => {
     setPrompts(promptsForHour(new Date().getHours()))
   }, [])
 
-  // Never swap the prompt out from under someone mid-sentence.
   useEffect(() => {
     if (title) return
-    const id = setInterval(
-      () => setPromptIndex((i) => (i + 1) % prompts.length),
-      PROMPT_MS,
-    )
+    const id = setInterval(() => setPromptIndex((i) => (i + 1) % prompts.length), PROMPT_MS)
     return () => clearInterval(id)
   }, [title, prompts.length])
 
-  // The konami sequence ends in "b a", which lands in this field. Clearing it
-  // here keeps the unlock from leaving litter behind.
   useEffect(() => {
     if (resetSignal > 0) setTitle('')
   }, [resetSignal])
 
-  // Capturing inside a view should inherit that view's context, but never
-  // require it. Adding a task while looking at Today and having it not appear
-  // in Today is the kind of thing that quietly erodes trust in the list.
+  // Capturing inside a view inherits that view's context but never requires
+  // it. A task added from Today that then vanishes from Today is how a list
+  // quietly stops being trusted.
   const effectiveProjectId =
     projectId ?? (view.kind === 'project' ? view.projectId : null)
-
-  const effectiveDueDate =
-    dueDate || (view.kind === 'today' ? todayISO() : null)
+  const effectiveDueDate = dueDate || (view.kind === 'today' ? todayISO() : null)
 
   function trackStreak() {
     const now = Date.now()
-    recent.current = [...recent.current, now].filter(
-      (t) => now - t < STREAK_WINDOW_MS,
-    )
+    recent.current = [...recent.current, now].filter((t) => now - t < STREAK_WINDOW_MS)
     if (recent.current.length >= STREAK_TARGET) {
       recent.current = []
       onCelebrate({
@@ -137,7 +114,6 @@ export function Capture({
   function submit() {
     const trimmed = title.trim()
 
-    // Enter on an empty field: escalate rather than doing nothing at all.
     if (!trimmed) {
       setNagIndex((i) => Math.min(i + 1, EMPTY_NAGS.length))
       return
@@ -161,7 +137,7 @@ export function Capture({
       priority: priority || null,
     })
 
-    // The task is still created — an easter egg that eats your input is a bug.
+    // The task is still created — an easter egg that eats input is a bug.
     if (key === 'oof') {
       onCelebrate({
         kicker: 'oof',
@@ -172,13 +148,11 @@ export function Capture({
 
     trackStreak()
 
-    // Restart the thunk even on rapid captures: dropping the attribute for a
-    // frame is what lets the animation replay.
     setThunk(false)
     requestAnimationFrame(() => setThunk(true))
 
-    // Clear the title but keep the attributes: capturing five tasks for the
-    // same project in a row is common, re-picking it five times is not.
+    // Clear the title, keep the attributes: five tasks for one project is
+    // common, picking it five times is not.
     setTitle('')
     setNagIndex(0)
   }
@@ -188,6 +162,8 @@ export function Capture({
       ? EMPTY_NAGS[Math.min(nagIndex, EMPTY_NAGS.length) - 1]
       : prompts[promptIndex % prompts.length]
 
+  const anyAttrOpen = showDate || showProject || showPriority
+
   return (
     <div className="capture">
       <div
@@ -195,13 +171,16 @@ export function Capture({
         data-thunk={thunk || undefined}
         onAnimationEnd={() => setThunk(false)}
       >
+        <label className="sr-only" htmlFor="capture-input">
+          new task
+        </label>
         <input
+          id="capture-input"
           className="capture-input"
           value={title}
           autoFocus
           maxLength={500}
           placeholder={placeholder}
-          aria-label="New task"
           onChange={(e) => {
             setTitle(e.target.value)
             if (nagIndex) setNagIndex(0)
@@ -214,14 +193,49 @@ export function Capture({
             if (e.key === 'Escape') setTitle('')
           }}
         />
-        <span className="capture-hint" aria-hidden="true">
-          ↵
+
+        <span className="capture-tags">
+          <button
+            className="tag"
+            aria-pressed={showDate}
+            onClick={() => setShowDate((v) => !v)}
+          >
+            + date
+          </button>
+          <button
+            className="tag"
+            aria-pressed={showProject}
+            onClick={() => setShowProject((v) => !v)}
+          >
+            + project
+          </button>
+          <button
+            className="tag"
+            aria-pressed={showPriority}
+            onClick={() => setShowPriority((v) => !v)}
+          >
+            + priority
+          </button>
         </span>
+
+        <button className="button" onClick={submit}>
+          add oof
+        </button>
       </div>
 
-      <div className="capture-attrs">
-        {showAttrs ? (
-          <>
+      {anyAttrOpen ? (
+        <div className="capture-attrs">
+          {showDate ? (
+            <input
+              className="attr-control"
+              type="date"
+              aria-label="Due date"
+              value={effectiveDueDate ?? ''}
+              onChange={(e) => setDueDate(e.target.value)}
+            />
+          ) : null}
+
+          {showProject ? (
             <select
               className="attr-control"
               aria-label="Project"
@@ -235,17 +249,9 @@ export function Capture({
                 </option>
               ))}
             </select>
+          ) : null}
 
-            {/* Shows the inherited date rather than an empty box, so the
-                default is visible and can be overridden. */}
-            <input
-              className="attr-control"
-              type="date"
-              aria-label="Due date"
-              value={effectiveDueDate ?? ''}
-              onChange={(e) => setDueDate(e.target.value)}
-            />
-
+          {showPriority ? (
             <select
               className="attr-control"
               aria-label="Priority"
@@ -257,28 +263,24 @@ export function Capture({
               <option value="medium">medium</option>
               <option value="low">low</option>
             </select>
+          ) : null}
 
-            <button
-              className="attr-toggle"
-              onClick={() => {
-                setShowAttrs(false)
-                setProjectId(null)
-                setDueDate('')
-                setPriority('')
-              }}
-            >
-              nevermind
-            </button>
-          </>
-        ) : (
-          // Names the three controls it reveals. "pin it down" read as
-          // atmosphere — nobody guessed a due date was behind it. A
-          // comma-separated noun list also sits better in mono than a sentence.
-          <button className="attr-toggle" onClick={() => setShowAttrs(true)}>
-            + date, project, priority
+          <button
+            className="button"
+            data-variant="ghost"
+            onClick={() => {
+              setShowDate(false)
+              setShowProject(false)
+              setShowPriority(false)
+              setProjectId(null)
+              setDueDate('')
+              setPriority('')
+            }}
+          >
+            nevermind
           </button>
-        )}
-      </div>
+        </div>
+      ) : null}
     </div>
   )
 }

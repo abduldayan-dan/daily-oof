@@ -32,7 +32,7 @@ export function SignInButton() {
 
   return (
     <>
-      <button className="button" onClick={signIn} disabled={busy}>
+      <button className="button" data-variant="outline" onClick={signIn} disabled={busy}>
         <GoogleMark />
         {busy ? 'redirecting…' : 'continue with google'}
       </button>

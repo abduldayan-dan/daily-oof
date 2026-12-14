@@ -36,10 +36,10 @@ export function Confetti() {
       {pieces.map((p, i) => (
         <span
           key={i}
-          className="confetti-piece project-dot"
-          data-color={p.color}
+          className="confetti-piece"
           style={
             {
+              background: `var(--project-${p.color})`,
               left: `${p.left}%`,
               '--fall-delay': `${p.delay}ms`,
               '--fall-ms': `${p.duration}ms`,

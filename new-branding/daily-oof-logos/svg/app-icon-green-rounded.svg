@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="229" fill="#1F6B47"/><g transform="translate(194.56 300.37333333333333) scale(21.162666666666667)"><g transform="translate(-4 -6)"><defs>
+<mask id="mAigreen" maskUnits="userSpaceOnUse" x="-10" y="-10" width="60" height="52"><rect x="-10" y="-10" width="60" height="52" fill="#fff"/><circle cx="24" cy="16" r="8" fill="none" stroke="#000" stroke-width="5.0"/></mask>
+<mask id="mBigreen" maskUnits="userSpaceOnUse" x="-10" y="-10" width="60" height="52"><rect x="-10" y="-10" width="60" height="52" fill="#fff"/><path d="M16.07 8.27A8 8 0 0 1 21.13 12.37" fill="none" stroke="#000" stroke-width="5.0"/></mask>
+</defs>
+<g transform="translate(0 0) scale(1.0)" fill="none" stroke-width="2.4">
+<circle cx="14" cy="16" r="8" stroke="#F2F5F3" mask="url(#mAigreen)"/>
+<circle cx="24" cy="16" r="8" stroke="#F2F5F3" mask="url(#mBigreen)"/>
+<path d="M16.07 8.27A8 8 0 0 1 21.13 12.37" stroke="#F2F5F3"/>
+</g></g></g></svg>

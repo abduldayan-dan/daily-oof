@@ -1,40 +1,41 @@
 import type { Metadata, Viewport } from 'next'
-import { DM_Serif_Display, Roboto_Mono } from 'next/font/google'
+import { Bodoni_Moda, Jost } from 'next/font/google'
 
 import './globals.css'
 
-// The mono/serif pairing is the system — see DESIGN.md. DM Serif carries the
-// warmth, Roboto Mono does all functional work including body copy. Do not add
-// a sans-serif to this file.
-const dmSerif = DM_Serif_Display({
+// Bodoni carries page and section titles only — its hairlines break up at
+// small sizes. Both are variable fonts, so weight is left to CSS rather than
+// pinned here; Jost needs 300, 400 and 500 across the UI.
+const bodoni = Bodoni_Moda({
   subsets: ['latin'],
-  weight: '400',
-  style: ['normal', 'italic'],
-  variable: '--font-dm-serif',
+  variable: '--font-bodoni',
   display: 'swap',
 })
 
-const robotoMono = Roboto_Mono({
+const jost = Jost({
   subsets: ['latin'],
-  weight: ['400'],
-  variable: '--font-roboto-mono',
+  variable: '--font-jost',
   display: 'swap',
 })
 
 export const metadata: Metadata = {
   title: 'daily oof',
-  description: 'A quiet place for your own work.',
+  description: 'the things you are putting off, neatly listed.',
+  manifest: '/manifest.webmanifest',
 }
 
 export const viewport: Viewport = {
-  themeColor: '#e3492b',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f7f7f5' },
+    { media: '(prefers-color-scheme: dark)', color: '#0a0b0b' },
+  ],
 }
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${dmSerif.variable} ${robotoMono.variable}`}>
+    <html lang="en" className={`${bodoni.variable} ${jost.variable}`}>
       <body>{children}</body>
     </html>
   )

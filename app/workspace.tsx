@@ -17,7 +17,9 @@ import {
   completionRemark,
   oldestOpenId,
   overdueCount,
+  storeFocus,
   storeTheme,
+  storedFocus,
   storedTheme,
   type Theme,
 } from '@/lib/eggs'
@@ -30,6 +32,7 @@ import { DoneSearch } from './done-search'
 import { DoneSummary } from './done-summary'
 import { Sidebar } from './sidebar'
 import { TaskList } from './task-list'
+import { TaskSections } from './task-sections'
 import { Takeover, type TakeoverContent } from './takeover'
 import { useIdle, useKonami } from './use-eggs'
 
@@ -124,7 +127,8 @@ export function Workspace({
   const [error, setError] = useState<string | null>(null)
 
   // --- eggs ---------------------------------------------------------------
-  const [theme, setTheme] = useState<Theme>('default')
+  const [theme, setTheme] = useState<Theme>('system')
+  const [focus, setFocus] = useState(false)
   const [takeover, setTakeover] = useState<TakeoverContent | null>(null)
   const [nudge, setNudge] = useState<Nudge | null>(null)
   const [restoringId, setRestoringId] = useState<string | null>(null)
@@ -179,29 +183,48 @@ export function Workspace({
     [queueTakeover],
   )
 
-  // Theme is read after mount rather than during render: localStorage does not
-  // exist on the server, and reading it in render would mismatch on hydration.
-  useEffect(() => setTheme(storedTheme()), [])
-
+  // Read after mount, never during render: localStorage does not exist on the
+  // server and reading it in render would mismatch on hydration.
   useEffect(() => {
-    document.documentElement.dataset.theme =
-      theme === 'inverted' ? 'inverted' : ''
+    setTheme(storedTheme())
+    setFocus(storedFocus())
+  }, [])
+
+  // 'system' leaves the attribute off so prefers-color-scheme decides.
+  useEffect(() => {
+    const root = document.documentElement
+    if (theme === 'system') delete root.dataset.theme
+    else root.dataset.theme = theme
   }, [theme])
 
+  const cycleTheme = useCallback(() => {
+    setTheme((current) => {
+      const next: Theme =
+        current === 'system' ? 'light' : current === 'light' ? 'dark' : 'system'
+      storeTheme(next)
+      return next
+    })
+  }, [])
+
+  // Repointed. It used to unlock a dark theme, which is now a first-class
+  // preference in the sidebar — a secret revealing something already on screen
+  // is not a secret. It hides everything but the list instead.
   useKonami(
     useCallback(() => {
-      setTheme((current) => {
-        const next: Theme = current === 'inverted' ? 'default' : 'inverted'
-        storeTheme(next)
+      setFocus((current) => {
+        const next = !current
+        storeFocus(next)
+        celebrate({
+          kicker: 'easter egg',
+          title: next ? 'focus mode.' : 'everything back.',
+          subtitle: next
+            ? 'just you and the oofs. do it again to bring the sidebar back.'
+            : 'the sidebar returns.',
+        })
         return next
       })
       // The sequence ends in "b a", which lands in the autofocused capture box.
       setResetCapture((n) => n + 1)
-      celebrate({
-        kicker: 'easter egg',
-        title: 'inverted mode.',
-        subtitle: 'it was in the design system all along. do it again to go back.',
-      })
     }, [celebrate]),
   )
 
@@ -261,7 +284,10 @@ export function Workspace({
     )
   }, [tasks, view, query])
 
-  const counts = useMemo(() => openCounts(tasks), [tasks])
+  const counts = useMemo(() => {
+    const base = openCounts(tasks)
+    return { ...base, done: tasks.filter((t) => t.completed_at).length }
+  }, [tasks])
 
   const selectView = useCallback((next: View) => {
     setClearedView(null)
@@ -479,8 +505,8 @@ export function Workspace({
    * whether it moved up or down.
    */
   const reorderTask = useCallback(
-    async (id: string, toIndex: number) => {
-      const ordered = visible.filter((t) => t.id !== id)
+    async (id: string, toIndex: number, siblings: Task[]) => {
+      const ordered = siblings.filter((t) => t.id !== id)
       const prev = ordered[toIndex - 1]?.position ?? null
       const next = ordered[toIndex]?.position ?? null
 
@@ -488,7 +514,7 @@ export function Workspace({
       // same seam ~50 times gets here; spacing the whole view out again costs
       // one write per row, and only then.
       if (prev != null && next != null && Math.abs(next - prev) < 1e-6) {
-        const spaced = visible.map((task, index) => ({
+        const spaced = siblings.map((task, index) => ({
           ...task,
           position: (index + 1) * POSITION_STEP,
         }))
@@ -526,7 +552,7 @@ export function Workspace({
         setError(`Could not move that task - ${error.message}`)
       }
     },
-    [supabase, tasks, visible, showNudge],
+    [supabase, tasks, showNudge],
   )
 
   const createProject = useCallback(
@@ -626,11 +652,12 @@ export function Workspace({
 
   const lifetime = completedCount(tasks)
 
-  const countLabel = showLifetime
-    ? `${lifetime} finished, all time`
+  const count = showLifetime ? lifetime : visible.length
+  const countWord = showLifetime
+    ? 'finished, all time'
     : view.kind === 'done'
-      ? `${visible.length} survived`
-      : `${visible.length} ${visible.length === 1 ? 'oof' : 'oofs'}`
+      ? 'survived'
+      : 'open'
 
   // Past a certain pile of overdue, encouragement stops landing. Naming it is
   // kinder than pretending everything is on track.
@@ -649,7 +676,7 @@ export function Workspace({
       EMPTY_STATES[view.kind])
 
   return (
-    <div className="app" data-idling={idling || undefined}>
+    <div className="app" data-idling={idling || undefined} data-focus={focus || undefined}>
       {takeover ? (
         <Takeover content={takeover} onDone={() => setTakeover(null)} />
       ) : null}
@@ -669,6 +696,8 @@ export function Workspace({
         counts={counts}
         email={email}
         enteringProjectId={enteringProjectId}
+        theme={theme}
+        onCycleTheme={cycleTheme}
         onCreateProject={createProject}
         onUpdateProject={updateProject}
         onDeleteProject={deleteProject}
@@ -720,7 +749,7 @@ export function Workspace({
                 if (e.detail === 3) setShowLifetime(true)
               }}
             >
-              {countLabel}
+              <span className="num">{count}</span> {countWord}
             </span>
           </header>
 
@@ -741,24 +770,36 @@ export function Workspace({
             /* Keyed on the view so switching remounts the rows and the stagger
                plays. Rows are keyed by task id inside a view, so this never
                fires when a single task is completed or deleted. */
-            <TaskList
-              key={viewKey(view)}
-              tasks={visible}
-              projects={projects}
-              draggable={isManualView(view)}
-              expandedId={expandedId}
-              completing={completing}
-              enteringId={enteringId}
-              deletingId={deletingId}
-              restoringId={restoringId}
-              onExpand={(id) =>
-                setExpandedId((current) => (current === id ? null : id))
+            (() => {
+              const rowProps = {
+                projects,
+                draggable: isManualView(view),
+                expandedId,
+                completing,
+                enteringId,
+                deletingId,
+                restoringId,
+                onExpand: (id: string) =>
+                  setExpandedId((current) => (current === id ? null : id)),
+                onToggle: toggleTask,
+                onUpdate: updateTask,
+                onDelete: deleteTask,
+                onReorder: reorderTask,
               }
-              onToggle={toggleTask}
-              onUpdate={updateTask}
-              onDelete={deleteTask}
-              onReorder={reorderTask}
-            />
+
+              // Section 6 of the brand spec groups the all view under project
+              // headings. Today is driven by dates and Done is a record, so
+              // both stay flat.
+              return view.kind === 'all' ? (
+                <TaskSections
+                  key={viewKey(view)}
+                  tasks={visible}
+                  {...rowProps}
+                />
+              ) : (
+                <TaskList key={viewKey(view)} tasks={visible} {...rowProps} />
+              )
+            })()
           )}
         </div>
       </main>

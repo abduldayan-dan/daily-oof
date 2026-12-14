@@ -18,7 +18,7 @@ export default function NotAllowedPage() {
   return (
     <main className="centred">
       <div className="card">
-        <Brand />
+        <Brand width={140} />
 
         <div>
           <h1 className="card-title">not on the list.</h1>
