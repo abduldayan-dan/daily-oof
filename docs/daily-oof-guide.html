@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Daily Oof — what it is, and what it hides</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f7f7f5; --text:#0f1411; --muted:#5e5e63; --green:#1f6b47;
+    --line:rgb(15 20 17 / 0.10); --rule:rgb(31 107 71 / 0.45);
+    --warn:#b4503f; --field:#fff;
+  }
+  @page{ size:A4; margin:17mm 16mm 16mm; }
+  *{ box-sizing:border-box; }
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:'Jost',sans-serif; font-weight:300; font-size:10pt; line-height:1.55;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  h1,h2,h3{ font-family:'Bodoni Moda',Georgia,serif; font-weight:400; margin:0; }
+  .num{ font-variant-numeric:tabular-nums; font-weight:300; }
+
+  /* --- cover --- */
+  .cover{ height:247mm; display:flex; flex-direction:column; justify-content:center; page-break-after:always; }
+  .cover img{ width:52mm; margin-bottom:14mm; }
+  .cover h1{ font-size:44pt; line-height:1.05; letter-spacing:-0.01em; }
+  .cover .sub{ font-size:13pt; color:var(--muted); margin-top:6mm; max-width:118mm; line-height:1.5; }
+  .cover .rule{ width:28mm; height:1px; background:var(--rule); margin:10mm 0; }
+  .cover .meta{ font-size:9pt; color:var(--muted); }
+
+  /* --- sections ---
+     Sections flow across pages; only small units are kept whole. Telling a
+     whole section not to break pushes a tall one onto the next page and
+     leaves most of a page blank. */
+  h2,h3{ break-after:avoid; page-break-after:avoid; }
+  table,.rot,.note,tr{ break-inside:avoid; page-break-inside:avoid; }
+  h2 + .lede{ break-after:avoid; page-break-after:avoid; }
+  h2{ font-size:21pt; margin:0 0 1mm; }
+  h2 + .lede{ color:var(--muted); font-size:10pt; margin:0 0 6mm; max-width:140mm; }
+  .band{ border-top:1px solid var(--rule); padding-top:3mm; margin-top:10mm; }
+  .kicker{ font-size:8pt; letter-spacing:0.14em; text-transform:uppercase; color:var(--green); margin-bottom:4mm; }
+  h3{ font-size:12.5pt; margin:7mm 0 1.5mm; }
+  p{ margin:0 0 3mm; max-width:150mm; orphans:2; widows:2; }
+  .muted{ color:var(--muted); }
+
+  /* --- tables --- */
+  table{ width:100%; border-collapse:collapse; margin:3mm 0 5mm; font-size:9.5pt; }
+  th{ text-align:left; font-weight:400; font-size:8pt; letter-spacing:0.1em; text-transform:uppercase;
+      color:var(--muted); padding:0 0 2mm; border-bottom:1px solid var(--line); }
+  td{ padding:2.2mm 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  td:first-child{ width:46mm; padding-right:6mm; }
+  tr:last-child td{ border-bottom:none; }
+  code,.key{ font-family:'Jost',sans-serif; font-weight:400; background:var(--field);
+    border:1px solid var(--line); border-radius:4px; padding:0.4mm 1.6mm; font-size:8.5pt;
+    white-space:nowrap; display:inline-block; margin:0.3mm 0; }
+  .say{ color:var(--green); font-weight:400; }
+
+  /* --- rot scale --- */
+  .rot{ display:flex; gap:3mm; margin:3mm 0 5mm; }
+  .rot div{ flex:1; border:1px solid var(--line); border-radius:6px; padding:3mm; background:var(--field); }
+  .rot b{ display:block; font-weight:400; font-size:10pt; }
+  .rot span{ font-size:8.5pt; color:var(--muted); }
+
+  .note{ border-left:2px solid var(--rule); padding:1mm 0 1mm 4mm; margin:4mm 0;
+         font-size:9.5pt; color:var(--muted); max-width:150mm; }
+  .warn{ border-left-color:var(--warn); }
+  footer{ margin-top:12mm; border-top:1px solid var(--line); padding-top:3mm;
+          font-size:8.5pt; color:var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <img src="lockup-on-light.svg" alt="daily oof">
+  <h1>What it is,<br>and what it hides.</h1>
+  <div class="sub">A task tracker that keeps score of what you are avoiding, buries what you give up on, and says so out loud.</div>
+  <div class="rule"></div>
+  <div class="meta">Everything in this document is in the product. Nothing here is planned, aspirational, or coming soon.</div>
+</div>
+
+<section>
+  <div class="kicker">The idea</div>
+  <h2>Most task apps are polite about it</h2>
+  <p>You add a thing. You don't do it. The app shows it to you in exactly the same grey as everything else, forever, and never mentions it again. The list grows, you stop reading it, and the app has quietly become a place where intentions go to be stored rather than finished.</p>
+  <p>Daily Oof does the opposite. A task you ignore visibly ages. At three days it goes stale, at seven it starts making remarks, and at fourteen it is dying and gets put in front of you to answer for. When you finally give up on something, it is not deleted — it is <b>buried</b>, with a headstone recording how long it lived and how long you ignored it.</p>
+  <p>The point is not to shame you. It is that an honest list is a short list, and the fastest way to a short list is to make avoidance visible instead of silent.</p>
+  <div class="note">Everyone signs in with Google and sees only their own tasks. That boundary is enforced by the database itself, not by application code — there is no view, URL or trick that shows you somebody else's list.</div>
+</section>
+
+<section class="band">
+  <div class="kicker">Features</div>
+  <h2>Capture</h2>
+  <p class="lede">One box. Type the sentence, not the form.</p>
+  <p>The capture bar reads what you type as you type it and lifts out the date, the project and the priority flag, showing each as a chip before anything is saved. The words it claims are removed from the title, so <span class="say">"email the client fri #Q4 !"</span> saves as <span class="say">"email the client"</span>, due Friday, in Q4, flagged.</p>
+  <table>
+    <tr><td><code>today</code> <code>tonight</code> <code>tomorrow</code> <code>tmr</code></td><td>The obvious ones.</td></tr>
+    <tr><td><code>mon</code> … <code>sun</code></td><td>The next one of that weekday. Whole words only — "monitor" is not Monday.</td></tr>
+    <tr><td><code>next week</code> <code>next friday</code></td><td>Seven days out, or that weekday the week after.</td></tr>
+    <tr><td><code>#name</code></td><td>Files it under a project. A name that doesn't exist yet creates it on save.</td></tr>
+    <tr><td><code>!</code></td><td>Priority — but only standing alone. "ship it!" keeps its bang and stays unflagged.</td></tr>
+  </table>
+  <p>Paste a list of lines and it offers to make all of them at once, into the same project, in one confirm. Type something you already have on the list and it tells you so before you duplicate it.</p>
+
+  <h3>The rot meter</h3>
+  <p>Every open task carries how many days it has been since you last touched it. Editing the title, the notes, the date or the project resets it to fresh. A task due in the future doesn't start its clock until that date passes.</p>
+  <div class="rot">
+    <div><b>fresh</b><span>0–2 days. No mark.</span></div>
+    <div><b>stale</b><span>3 days. A faint age label.</span></div>
+    <div><b>rotting</b><span>7 days. Earns a roast.</span></div>
+    <div><b>dying</b><span>14 days. Goes to the sweep.</span></div>
+  </div>
+  <p class="muted">The roasts escalate with the stage — <span class="say">"this one's starting to smell."</span> at stale, <span class="say">"it has opinions about you."</span> at rotting, <span class="say">"this is not a task anymore. this is a tenant."</span> at dying. Each task keeps the same line rather than cycling, so a roast is a fact about that task and not a slot machine.</p>
+</section>
+
+<section class="band">
+  <h2>The graveyard</h2>
+  <p class="lede">Deleting is not the same as finishing, so it doesn't look the same.</p>
+  <p>Give up on a task and it is buried rather than destroyed. The graveyard is a wall of headstones, each recording what the task was, how long it lived, and how long it sat untouched before you gave in: <span class="say">here lies "redo the onboarding deck". died after 36 days of neglect. it believed in you.</span></p>
+  <p>From a headstone you can <b>resurrect</b> it — it comes back fresh, with its clock reset — or <b>hand it off</b> to a person by name, with an optional note. A handed-off task leaves the graveyard and reappears in its project under "handed off", because <i>Sara has this</i> is a different fact from <i>I gave up</i>. You can take it back later, which is the only honest way for a hand-off to be undone.</p>
+  <div class="note warn"><b>Delete forever</b> is the only confirmation dialog in the entire app. It is the one action with no undo, no headstone, and no record in Wrapped — so it is the one place the app stops and asks.</div>
+
+  <h3>The weekly sweep</h3>
+  <p>Everything that reached dying gets queued for the sweep. It presents them one card at a time and asks for a verdict: <span class="key">k</span> keep it, <span class="key">r</span> reschedule it, <span class="key">b</span> bury it. At the end it tells you what you did — <span class="say">kept 3, rescheduled 1, buried 6.</span> — or, if you dodged every one of them, <span class="say">you looked at all of them and did nothing.</span></p>
+  <p class="muted">The sweep count sits in the sidebar and waits. It never notifies you, and it never interrupts.</p>
+
+  <h3>Projects</h3>
+  <p>Each project has a cockpit: an editable status line at the top (<span class="say">"where does this actually stand?"</span>, and if you leave it blank, <span class="say">"no status. nobody knows what is happening here."</span>), then open tasks grouped worst-rot-first, then anything handed off and who has been sitting on it, then a searchable record of everything you finished, grouped by week.</p>
+
+  <h3>Oof Wrapped</h3>
+  <p>A monthly card: how many you killed, how many you buried, how many you brought back from the dead, the single longest-rotting task, the project you dodged most, and the hand-off that has been waiting longest. <b>Names are hidden by default</b> — the numbers show, the task titles don't — because this is the screen people screenshot and some of those titles have client names in them. One click reveals them, and the hint turns a warning colour when they're showing.</p>
+</section>
+
+<section class="band">
+  <div class="kicker">Easter eggs</div>
+  <h2>Things the app does that nobody asked for</h2>
+  <p class="lede">None of these are settings. They just happen. Most fire once and then leave you alone.</p>
+
+  <h3>The one that is actually hidden</h3>
+  <table>
+    <tr><td><b>Konami code</b></td><td>↑ ↑ ↓ ↓ ← → ← → B A, anywhere in the app, turns on <b>focus mode</b> — the sidebar disappears and the list centres. <span class="key">Esc</span> brings it back, or enter the code again.</td></tr>
+  </table>
+
+  <h3>Earned by doing something</h3>
+  <table>
+    <tr><td>Finish 3 in a minute</td><td><b>Combo.</b> <span class="say">"3 in a row. somebody is on a tear."</span></td></tr>
+    <tr><td>Add 5 in 30 seconds</td><td><b>Streak.</b> It notices you are on a capturing spree.</td></tr>
+    <tr><td>Every 25th finished task</td><td><b>Milestone.</b> <span class="say">"75 oofs survived. that is a lot of things you did not want to do."</span></td></tr>
+    <tr><td>Clear the whole list</td><td><b>All clear.</b> <span class="say">"nothing left. the whole list. gone."</span></td></tr>
+    <tr><td>Finish the oldest thing</td><td><span class="say">"the oldest thing on your list. gone."</span>, under the kicker <i>finally</i>.</td></tr>
+    <tr><td>Finish something fast</td><td>Added and done inside a minute gets <span class="say">"that was quick."</span> Anything over a fortnight gets told how many days it took.</td></tr>
+  </table>
+
+  <h3>Earned by not doing something</h3>
+  <table>
+    <tr><td>10+ overdue</td><td>The encouragement stops. <span class="say">"it's fine. everything's fine."</span></td></tr>
+    <tr><td>Fewer overdue</td><td><span class="say">"6 overdue. no notes."</span></td></tr>
+    <tr><td>Press Enter on an empty box</td><td>It escalates, five lines deep: <span class="say">nothing? → still nothing → take your time → we can do this all day → fine. i can wait.</span></td></tr>
+    <tr><td>Idle for 5 minutes</td><td>Small green squares drift across the screen until you touch something.</td></tr>
+  </table>
+
+  <h3>Time of day, and time of year</h3>
+  <table>
+    <tr><td>First open each day</td><td>The date, full width, with <span class="say">"a fresh set of oofs."</span></td></tr>
+    <tr><td>Late at night</td><td>The placeholder changes its mind about you: <span class="say">"go home"</span>, <span class="say">"this can wait until tomorrow"</span>, <span class="say">"still up?"</span></td></tr>
+    <tr><td>Evening / afternoon</td><td><span class="say">"still here?"</span>, <span class="say">"one more, then?"</span>, <span class="say">"what's nagging you?"</span></td></tr>
+    <tr><td>Your first task's birthday</td><td><b>Anniversary.</b> <span class="say">"one year of oofs."</span> with your finished count. Once ever, per year.</td></tr>
+    <tr><td>Signing out</td><td><span class="say">"see you tomorrow."</span></td></tr>
+  </table>
+
+  <h3>Sound</h3>
+  <p>Completing a task plays a short two-note chime, synthesised in the browser rather than loaded from a file. It is <b>off by default</b> — the speaker icon in the sidebar footer turns it on, and it remembers.</p>
+</section>
+
+<section class="band">
+  <div class="kicker">Reference</div>
+  <h2>Keyboard</h2>
+  <table>
+    <tr><td><span class="key">n</span></td><td>Jump to the capture box from anywhere.</td></tr>
+    <tr><td><span class="key">Esc</span></td><td>Leave the capture box. Press it again to leave focus mode.</td></tr>
+    <tr><td><span class="key">Enter</span></td><td>Save. In the sweep's reschedule picker, confirm the date.</td></tr>
+    <tr><td><span class="key">k</span> <span class="key">r</span> <span class="key">b</span></td><td>In the sweep: keep, reschedule, bury.</td></tr>
+    <tr><td>↑↑↓↓←→←→BA</td><td>You know what this does now.</td></tr>
+  </table>
+  <p class="muted">Light and dark themes, following your system unless you pick one. Every animation in the app shortens or disappears if your machine asks for reduced motion.</p>
+  <footer>Daily Oof · built for the Arbisoft design team · every line of copy in this document is taken from the product itself</footer>
+</section>
+
+</body>
+</html>
