@@ -334,13 +334,68 @@ button {
   color: var(--text);
 }
 
+/* The header of the collapsed section. Deliberately not a .nav-item: it does
+   not navigate anywhere, so it does not get a nav item's selected state. It is
+   quieter than the rows beneath it — a lid, not a destination. */
+.sidebar-disclosure {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-item);
+  border: 1px solid transparent;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+}
+
+.sidebar-disclosure:hover {
+  color: var(--text);
+}
+
+.chevron {
+  transition: transform var(--tick-ms) var(--ease-out);
+}
+
+.chevron[data-open='true'] {
+  transform: rotate(90deg);
+}
+
+/* The rows inside keep the 2px rhythm the section sets.
+   The [hidden] rule is not redundant: the browser's own `[hidden]` default is
+   a single type-selector's worth of specificity, so the id selector below
+   silently beat it and the section stayed on screen while reporting hidden. */
+#sidebar-the-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#sidebar-the-rest[hidden] {
+  display: none;
+}
+
 .nav-item[aria-current='true'] {
   background: var(--selected-bg);
   border-color: var(--selected-border);
   color: var(--text);
 }
 
-.nav-icon {
+/* A 16px box, not a line of text.
+ *
+ * Left as a plain span, this is a flex item wrapping an inline SVG, so its box
+ * is a 22px line box and the glyph rides the baseline with the descender space
+ * empty underneath it — which lifted every icon 3px above the middle of its
+ * row while the project dots, which use the grid slot below, sat true. Icon
+ * and dot now share one geometry. */
+.nav-icon,
+.nav-dot-slot {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
   color: currentColor;
 }
@@ -383,12 +438,7 @@ button {
 .project-dot[data-color='purple']   { background: var(--project-purple); }
 .project-dot[data-color='stone']    { background: var(--project-stone); }
 
-.nav-dot-slot {
-  width: 16px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
+
 
 /* --- Project rows, with their edit affordance ----------------------------- */
 
@@ -2239,6 +2289,11 @@ input.task-title[data-saved='true'] {
   .sweep-card {
     animation-duration: 1ms;
     animation-delay: 0ms;
+  }
+
+  /* The chevron still turns, it just arrives there. */
+  .chevron {
+    transition: none;
   }
 
   /* The kill ring goes entirely rather than flashing for a millisecond. The

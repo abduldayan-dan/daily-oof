@@ -29,6 +29,7 @@ const KEY = {
   anniversary: 'daily-oof:anniversary-seen',
   rotSeen: 'daily-oof:rot-explained',
   muted: 'daily-oof:muted',
+  theRest: 'daily-oof:the-rest-open',
 } as const
 
 function read(key: string): string | null {
@@ -77,6 +78,19 @@ export function storedMuted(): boolean {
 
 export function storeMuted(muted: boolean) {
   write(KEY.muted, muted ? '1' : '0')
+}
+
+/**
+ * The collapsed sidebar section. Open is the default on a first visit: the
+ * graveyard and the sweep are no use to someone who never finds them, and the
+ * cost of being wrong is one click. Once it has been closed, that sticks.
+ */
+export function storedTheRestOpen(): boolean {
+  return read(KEY.theRest) !== '0'
+}
+
+export function storeTheRestOpen(open: boolean) {
+  write(KEY.theRest, open ? '1' : '0')
 }
 
 /** Focus mode: sidebar away, list centred. What konami now unlocks. */

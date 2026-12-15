@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { PROJECT_COLORS, normaliseColor, type ProjectColor } from '@/lib/colors'
+import { storeTheRestOpen, storedTheRestOpen } from '@/lib/eggs'
 import { fun, graveyard, nav, sweep } from '@/lib/copy'
 import type { Project, View } from '@/lib/types'
 
@@ -55,6 +56,29 @@ export function Sidebar({
   const [name, setName] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
 
+  // Open is what the server renders, and the stored preference is applied
+  // after mount. Reading localStorage during render instead looks like it
+  // avoids a frame of flicker, and in fact mismatches hydration — React
+  // discards the tree and rebuilds it, which is the louder failure.
+  const [restOpen, setRestOpen] = useState(true)
+
+  useEffect(() => {
+    setRestOpen(storedTheRestOpen())
+  }, [])
+
+  // Being on a view you cannot see in the nav is disorienting, so the section
+  // is forced open whenever one of its own views is current. The stored
+  // preference is untouched — leave that view and it closes again.
+  const restIsCurrent =
+    view.kind === 'graveyard' || view.kind === 'sweep' || view.kind === 'wrapped'
+  const showRest = restOpen || restIsCurrent
+
+  function toggleRest() {
+    const next = !restOpen
+    setRestOpen(next)
+    storeTheRestOpen(next)
+  }
+
   function submit() {
     const trimmed = name.trim()
     if (trimmed) onCreateProject(trimmed.slice(0, 80))
@@ -65,6 +89,32 @@ export function Sidebar({
   return (
     <nav className="sidebar" aria-label="Views and projects">
       <Brand />
+
+      {/* The three everyday views lead. Everything below is either yours
+          (projects) or occasional (the rest). */}
+      <div className="sidebar-section">
+        <NavItem
+          icon={<ListIcon />}
+          label={nav.all}
+          count={counts.all}
+          current={view.kind === 'all'}
+          onClick={() => onSelect({ kind: 'all' })}
+        />
+        <NavItem
+          icon={<SunIcon />}
+          label={nav.today}
+          count={counts.today}
+          current={view.kind === 'today'}
+          onClick={() => onSelect({ kind: 'today' })}
+        />
+        <NavItem
+          icon={<CheckBoxIcon />}
+          label={nav.done}
+          count={counts.done}
+          current={view.kind === 'done'}
+          onClick={() => onSelect({ kind: 'done' })}
+        />
+      </div>
 
       <div className="sidebar-section">
         <p className="sidebar-label">{nav.projects}</p>
@@ -143,65 +193,65 @@ export function Sidebar({
         )}
       </div>
 
-      {/* Projects lead the sidebar, so these come after them. "all" is still
-          the landing view; it is simply no longer the first thing read. */}
+      {/* Three views you visit on purpose, not daily, so they fold away.
+          Collapsed, the header still carries the number of tasks waiting on a
+          verdict — hiding the section should quieten the nav, not silently
+          bury the one thing in it that is asking for something. */}
       <div className="sidebar-section">
-        <NavItem
-          icon={<ListIcon />}
-          label={nav.all}
-          count={counts.all}
-          current={view.kind === 'all'}
-          onClick={() => onSelect({ kind: 'all' })}
-        />
-        <NavItem
-          icon={<SunIcon />}
-          label={nav.today}
-          count={counts.today}
-          current={view.kind === 'today'}
-          onClick={() => onSelect({ kind: 'today' })}
-        />
-        <NavItem
-          icon={<CheckBoxIcon />}
-          label={nav.done}
-          count={counts.done}
-          current={view.kind === 'done'}
-          onClick={() => onSelect({ kind: 'done' })}
-        />
-      </div>
+        <button
+          className="sidebar-disclosure"
+          aria-expanded={showRest}
+          aria-controls="sidebar-the-rest"
+          onClick={toggleRest}
+        >
+          <span className="nav-icon" aria-hidden="true">
+            <ChevronIcon open={showRest} />
+          </span>
+          <span className="nav-name">{nav.theRest}</span>
+          {!showRest && counts.dying > 0 ? (
+            <span
+              className="nav-count num"
+              aria-label={nav.theRestPending(counts.dying)}
+            >
+              {counts.dying}
+            </span>
+          ) : null}
+        </button>
 
-      <div className="sidebar-section">
-        <NavItem
-          icon={<TombstoneIcon />}
-          label={graveyard.navLabel}
-          count={counts.graveyard}
-          current={view.kind === 'graveyard'}
-          onClick={() => onSelect({ kind: 'graveyard' })}
-        />
-        <NavItem
-          icon={<BroomIcon />}
-          label={sweep.navLabel}
-          count={counts.dying}
-          current={view.kind === 'sweep'}
-          onClick={() => onSelect({ kind: 'sweep' })}
-        />
-        <NavItem
-          icon={<CardIcon />}
-          label={fun.wrapped.navLabel}
-          current={view.kind === 'wrapped'}
-          onClick={() => onSelect({ kind: 'wrapped' })}
-        />
+        <div id="sidebar-the-rest" hidden={!showRest}>
+          <NavItem
+            icon={<TombstoneIcon />}
+            label={graveyard.navLabel}
+            count={counts.graveyard}
+            current={view.kind === 'graveyard'}
+            onClick={() => onSelect({ kind: 'graveyard' })}
+          />
+          <NavItem
+            icon={<BroomIcon />}
+            label={sweep.navLabel}
+            count={counts.dying}
+            current={view.kind === 'sweep'}
+            onClick={() => onSelect({ kind: 'sweep' })}
+          />
+          <NavItem
+            icon={<CardIcon />}
+            label={fun.wrapped.navLabel}
+            current={view.kind === 'wrapped'}
+            onClick={() => onSelect({ kind: 'wrapped' })}
+          />
 
-        {/* The verdict line, spelled out. The count beside "sweep" is the
-            number; this says what it is for. */}
-        {counts.dying > 0 ? (
-          <p className="sidebar-note">
-            {counts.dying === 1 ? sweep.verdictCountOne : sweep.verdictCount(counts.dying)}
-          </p>
-        ) : null}
+          {/* The verdict line, spelled out. The count beside "sweep" is the
+              number; this says what it is for. */}
+          {counts.dying > 0 ? (
+            <p className="sidebar-note">
+              {counts.dying === 1 ? sweep.verdictCountOne : sweep.verdictCount(counts.dying)}
+            </p>
+          ) : null}
 
-        {killsThisWeek > 0 ? (
-          <p className="sidebar-note num">{fun.killsThisWeek(killsThisWeek)}</p>
-        ) : null}
+          {killsThisWeek > 0 ? (
+            <p className="sidebar-note num">{fun.killsThisWeek(killsThisWeek)}</p>
+          ) : null}
+        </div>
       </div>
 
       <div className="sidebar-footer">
@@ -238,6 +288,27 @@ export function Sidebar({
         </button>
       </div>
     </nav>
+  )
+}
+
+/** Points right when closed, down when open. Rotated, not swapped, so the
+ *  turn reads as the same object moving. */
+function ChevronIcon({ open }: { open: boolean }) {
+  return (
+    <svg
+      className="chevron"
+      data-open={open ? 'true' : undefined}
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 4l4 4-4 4" />
+    </svg>
   )
 }
 

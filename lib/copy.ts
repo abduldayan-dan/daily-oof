@@ -267,6 +267,13 @@ export const nav = {
   done: 'done',
   projects: 'projects',
   newProject: 'new project',
+
+  /** The collapsed section holding the graveyard, the sweep and wrapped. */
+  theRest: 'the rest',
+  theRestExpand: 'Show the graveyard, the sweep and wrapped',
+  theRestCollapse: 'Hide the graveyard, the sweep and wrapped',
+  theRestPending: (n: number) =>
+    n === 1 ? 'one task needs a verdict' : `${n} tasks need a verdict`,
   newProjectPlaceholder: 'project name',
 
   theme: (theme: string) => `theme: ${theme}`,
