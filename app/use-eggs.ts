@@ -18,19 +18,33 @@ const KONAMI = [
 /**
  * Listens on the window so it works regardless of focus — which matters,
  * because the capture field is autofocused and would otherwise swallow it.
- *
- * The trailing "b a" does type two characters into that field. Whoever calls
- * this is expected to clear the capture input on unlock; see resetCapture in
- * Workspace.
  */
 export function useKonami(onUnlock: () => void) {
   useEffect(() => {
     let index = 0
 
     const onKey = (event: KeyboardEvent) => {
+      // Holding a key sends a stream of keydowns, and every one of them past
+      // the first advanced the sequence and then broke it: hold the opening
+      // arrow a fraction too long and the next real press no longer matches.
+      // Nobody enters a cheat code by holding keys down, so they are not a
+      // step — they are the thing that stops it being entered.
+      if (event.repeat) return
+
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
 
       if (key === KONAMI[index]) {
+        // Swallow the literal characters in the sequence — the trailing "b a"
+        // — because the capture field is autofocused and they land in it
+        // otherwise. The keydown arrives before the character is inserted, so
+        // this is the only point where it can be stopped; clearing the field
+        // afterwards loses the race against the input event.
+        //
+        // Named keys are left alone: the arrows only move a caret, and
+        // swallowing those would break arrow-key navigation inside the notes
+        // box for anyone who happened to press four of them in order.
+        if (key.length === 1) event.preventDefault()
+
         index += 1
         if (index === KONAMI.length) {
           index = 0

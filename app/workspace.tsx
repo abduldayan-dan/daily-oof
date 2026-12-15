@@ -256,6 +256,38 @@ export function Workspace({
     }, [celebrate]),
   )
 
+  /**
+   * A way out of focus mode that is not a ten-key sequence.
+   *
+   * Konami is a fine way in — finding it is the point — but it is a bad way
+   * out: miskey it once and the sidebar is gone with nothing on screen saying
+   * how to get it back. Esc is what everyone tries first.
+   *
+   * It escalates rather than competing with capture's own Esc. While the
+   * field has focus that one blurs it; this only fires once focus is out of a
+   * field, so the second Esc leaves focus mode.
+   */
+  useEffect(() => {
+    if (!focus) return
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      const target = event.target as HTMLElement | null
+      if (
+        target &&
+        (target.isContentEditable ||
+          /^(input|textarea|select)$/i.test(target.tagName))
+      ) {
+        return
+      }
+      setFocus(false)
+      storeFocus(false)
+    }
+
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [focus])
+
   useIdle(
     IDLE_MS,
     !idling && !takeover,

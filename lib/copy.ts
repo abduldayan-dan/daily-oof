@@ -383,7 +383,7 @@ export const reactions = {
 
   eggKicker: 'easter egg',
   focusOn: 'focus mode.',
-  focusOnSubtitle: 'just you and the oofs. do it again to bring the sidebar back.',
+  focusOnSubtitle: 'just you and the oofs. esc brings the sidebar back, or do that again.',
   focusOff: 'everything back.',
   focusOffSubtitle: 'the sidebar returns.',
 
