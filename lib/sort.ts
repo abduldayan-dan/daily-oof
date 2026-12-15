@@ -71,8 +71,15 @@ function byPosition(tasks: Task[]): Task[] {
  * what already happened — hand-ordering either one would be meaningless, and
  * the drag would appear to fail when the view re-sorted underneath it.
  */
+/**
+ * Where a drag means something.
+ *
+ * Not a project: that list is sorted oldest-first by creation, so a dropped
+ * row would spring straight back to where it came from. Offering a drag that
+ * does nothing is worse than not offering one.
+ */
 export function isManualView(view: View): boolean {
-  return view.kind === 'all' || view.kind === 'project'
+  return view.kind === 'all'
 }
 
 /** Done view reads as history: most recently finished first. */

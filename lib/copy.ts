@@ -215,12 +215,6 @@ export const cockpit = {
   lastWeek: 'last week',
   weekOf: (date: string) => `week of ${date}`,
 
-  stageHeading: {
-    dying: 'dying',
-    rotting: 'rotting',
-    stale: 'stale',
-    fresh: 'fresh',
-  },
 } as const
 
 /* --- Fun ------------------------------------------------------------------ */

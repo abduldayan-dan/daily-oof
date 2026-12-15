@@ -1835,6 +1835,80 @@ input.task-title[data-saved='true'] {
    The graveyard
    ========================================================================== */
 
+/* The ground the stones stand on, and the frame the ghosts drift inside.
+   A plain wrapper because the ghost layer cannot live inside the <ul> — only
+   <li> may. */
+.graveyard-ground {
+  position: relative;
+  /* Room for the hover ghost to rise into. It clears the top of its stone by
+     30px, and without this it climbs out of the grid and sits on the page
+     heading — a decoration covering a word is exactly the trade not to make.
+     Paired with the peek's travel below; change one and check the other. */
+  padding-top: 34px;
+}
+
+/* --- the ghosts ----------------------------------------------------------
+   Decoration, held to three rules: it cannot be clicked, it cannot be read
+   out, and it cannot come between you and a word. Hence pointer-events,
+   aria-hidden in the markup, and a z-index below the stones. */
+.ghosts {
+  position: absolute;
+  inset: -16px 0 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.ghost {
+  position: absolute;
+  left: 0;
+  width: 30px;
+  color: var(--green-text);
+  opacity: 0;
+  animation: ghost-drift 23s linear infinite;
+}
+
+.ghost svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Fixed rather than random: a value picked during render disagrees between
+   the server and the browser and costs a hydration mismatch. */
+.ghost:nth-child(1) { top: 6%;  width: 26px; animation-duration: 29s; animation-delay: 0s; }
+.ghost:nth-child(2) { top: 34%; width: 34px; animation-duration: 37s; animation-delay: -9s; }
+.ghost:nth-child(3) { top: 58%; width: 22px; animation-duration: 25s; animation-delay: -18s; }
+.ghost:nth-child(4) { top: 79%; width: 30px; animation-duration: 33s; animation-delay: -26s; }
+
+/* Across rather than up.
+ *
+ * Rising was the first instinct and it was wrong: this layer is only as tall
+ * as the grid, so with three graves a ghost cleared the top in under a second
+ * and the whole thing read as a flicker. Width is the one dimension that is
+ * always there, however empty the graveyard is.
+ *
+ * Negative delays start them mid-crossing, so the first one is already in the
+ * air when the page opens rather than the field being empty for nine seconds.
+ *
+ * Never above 0.13. In light the stones are opaque and this is only ever seen
+ * in the gaps; in dark they are 3% glass and a ghost does pass behind the
+ * epitaph, which was measured: 15.4 to 12.8 against text needing 4.5.
+ */
+@keyframes ghost-drift {
+  0%   { transform: translate(-48px, 0) rotate(-4deg); opacity: 0; }
+  10%  { opacity: 0.13; }
+  35%  { transform: translate(28vw, -13px) rotate(3deg); }
+  65%  { transform: translate(58vw, 6px) rotate(-2deg); }
+  88%  { opacity: 0.09; }
+  100% { transform: translate(96vw, -4px) rotate(2deg); opacity: 0; }
+}
+
+/* Somebody is naming a person or confirming a deletion. Hold still. */
+.graveyard-ground[data-still='true'] .ghost {
+  animation-play-state: paused;
+}
+
 /* Two up where there is room. Tombstones are the thing people screenshot, so
    they are given width rather than squeezed into a list. */
 .graveyard {
@@ -1847,9 +1921,13 @@ input.task-title[data-saved='true'] {
 /* Domed top, square foot. The only shape in the app that is not a rectangle,
    and it earns it by being the one thing that has to read as an object. */
 .tombstone {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+  animation: stone-settle 420ms var(--ease-out) backwards;
+  animation-delay: var(--settle-delay, 0ms);
   /* The arch and the padding are a pair: at a 80px radius the curve has
      eaten 7px of the inset by the time the first line starts at 48px, so the
      30px of side padding keeps the epitaph clear of it. Change one and
@@ -1859,6 +1937,52 @@ input.task-title[data-saved='true'] {
   border-radius: 80px 80px var(--r-tag) var(--r-tag);
   background: var(--field);
   text-align: center;
+}
+
+/* Rising into place, as though it were being set rather than appearing. */
+@keyframes stone-settle {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* The ghost behind the headstone. Tucked out of sight under the dome, and it
+   rises just far enough on hover to be caught looking. */
+.tombstone-peek {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 34px;
+  margin-left: -17px;
+  z-index: -1;
+  color: var(--green-text);
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition:
+    transform 420ms var(--ease-out),
+    opacity 300ms var(--ease-out);
+}
+
+.tombstone-peek svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Hover only, and only where hovering is a thing. On a touch screen there is
+   no hover state to leave, so it would simply stick on after a tap. */
+@media (hover: hover) {
+  .tombstone:hover .tombstone-peek,
+  .tombstone:focus-within .tombstone-peek {
+    opacity: 0.5;
+    transform: translateY(-30px);
+    animation: peek-bob 2.4s ease-in-out 420ms infinite;
+  }
+}
+
+@keyframes peek-bob {
+  0%, 100% { transform: translateY(-30px); }
+  50%      { transform: translateY(-36px); }
 }
 
 .tombstone-epitaph {
@@ -2022,23 +2146,6 @@ input.task-title[data-saved='true'] {
   color: var(--muted);
   white-space: nowrap;
 }
-
-/* The gap lives on the group, not on the label: the fresh group has no label
-   and would otherwise run straight on from the one above it. */
-.cockpit-stage + .cockpit-stage {
-  margin-top: var(--sp-5);
-}
-
-.cockpit-stage-label {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-bottom: var(--sp-1);
-}
-
-.cockpit-stage-label[data-rot='dying']   { color: var(--rot-dying); }
-.cockpit-stage-label[data-rot='rotting'] { color: var(--rot-rotting); }
-.cockpit-stage-label[data-rot='stale']   { color: var(--rot-stale); }
 
 .cockpit-empty {
   font-size: 13px;
@@ -2294,6 +2401,30 @@ input.task-title[data-saved='true'] {
   /* The chevron still turns, it just arrives there. */
   .chevron {
     transition: none;
+  }
+
+  /* The graveyard keeps its stones and loses its theatre. Drifting ghosts are
+     the one decoration here that exists only to move, so they go entirely
+     rather than animating for a millisecond; the stones simply arrive, and the
+     hover ghost appears without bobbing. */
+  .ghosts {
+    display: none;
+  }
+
+  .tombstone {
+    animation: none;
+  }
+
+  .tombstone-peek {
+    transition: none;
+  }
+
+  @media (hover: hover) {
+    .tombstone:hover .tombstone-peek,
+    .tombstone:focus-within .tombstone-peek {
+      animation: none;
+      transform: translateY(-30px);
+    }
   }
 
   /* The kill ring goes entirely rather than flashing for a millisecond. The

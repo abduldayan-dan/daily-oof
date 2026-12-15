@@ -9,7 +9,6 @@ import {
   isoFromTimestamp,
   weekStartISO,
 } from '@/lib/dates'
-import { ROT_ORDER, rotOf, type RotStage } from '@/lib/rot'
 import { isLive, selectHandedOff } from '@/lib/sort'
 import type { Project, Task } from '@/lib/types'
 
@@ -59,28 +58,26 @@ export function ProjectCockpit({
 }) {
   const { todayIso } = row
 
+  /**
+   * Oldest first, and nothing reorders it.
+   *
+   * This list was grouped by rot stage, worst first, which meant a task
+   * silently jumped to the top of its project on the day it turned fourteen —
+   * you would come back to a project and find it rearranged by something you
+   * did not do. The rot is still on every row, where it says the same thing
+   * without moving anything.
+   *
+   * Creation order rather than the manual one, which is why dragging is off in
+   * a project (see isManualView): a list that is sorted by date cannot also be
+   * arranged by hand, and a drag that springs back is worse than no drag.
+   */
   const open = useMemo(
-    () => tasks.filter(isLive).sort((a, b) => positionOf(a) - positionOf(b)),
+    () =>
+      tasks
+        .filter(isLive)
+        .sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? '')),
     [tasks],
   )
-
-  /**
-   * Grouped by rot stage, worst first, manual order kept inside each group.
-   * Dragging still works because a drag's siblings are the group it is in.
-   */
-  const stages = useMemo(() => {
-    const byStage = new Map<RotStage, Task[]>()
-    for (const task of open) {
-      const { stage } = rotOf(task, todayIso)
-      const list = byStage.get(stage)
-      if (list) list.push(task)
-      else byStage.set(stage, [task])
-    }
-    return ROT_ORDER.filter((stage) => byStage.has(stage)).map((stage) => ({
-      stage,
-      tasks: byStage.get(stage)!,
-    }))
-  }, [open, todayIso])
 
   const handed = useMemo(() => selectHandedOff(tasks, project.id), [tasks, project.id])
 
@@ -118,21 +115,10 @@ export function ProjectCockpit({
           </span>
         </div>
 
-        {stages.length === 0 ? (
+        {open.length === 0 ? (
           <p className="cockpit-empty">{copy.openEmpty}</p>
         ) : (
-          stages.map((group) => (
-            <div className="cockpit-stage" key={group.stage}>
-              {/* Fresh tasks get no label: a heading saying "fresh" over most
-                  of the list is noise. The other three earn theirs. */}
-              {group.stage === 'fresh' ? null : (
-                <p className="cockpit-stage-label" data-rot={group.stage}>
-                  {copy.stageHeading[group.stage]}
-                </p>
-              )}
-              <TaskList tasks={group.tasks} {...row} />
-            </div>
-          ))
+          <TaskList tasks={open} {...row} />
         )}
       </section>
 
@@ -217,11 +203,6 @@ export function ProjectCockpit({
       </section>
     </div>
   )
-}
-
-/** Rows that predate the position migration sort last, as everywhere else. */
-function positionOf(task: Task): number {
-  return task.position ?? Number.MAX_SAFE_INTEGER
 }
 
 function weekLabel(weekStart: string, todayIso: string): string {

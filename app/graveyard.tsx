@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { normaliseColor } from '@/lib/colors'
 import { graveyard as copy } from '@/lib/copy'
@@ -39,6 +39,19 @@ export function Graveyard({
   onHandOff: (id: string, name: string, note: string | null) => void
   onDeleteForever: (id: string) => void
 }) {
+  /**
+   * How many stones are mid-decision.
+   *
+   * The drifting stops while any of them is, because a hand-off asks for a
+   * name and "delete forever" asks whether you are sure — and things moving in
+   * the corner of your eye while you answer a question is precisely where
+   * decoration starts costing something.
+   */
+  const [deciding, setDeciding] = useState(0)
+  const onDecide = useCallback((busy: boolean) => {
+    setDeciding((n) => Math.max(0, n + (busy ? 1 : -1)))
+  }, [])
+
   if (tasks.length === 0) {
     return (
       <div className="empty">
@@ -49,18 +62,62 @@ export function Graveyard({
   }
 
   return (
-    <ul className="graveyard">
-      {tasks.map((task) => (
-        <Tombstone
-          key={task.id}
-          task={task}
-          project={projects.find((p) => p.id === task.project_id) ?? null}
-          onResurrect={() => onResurrect(task.id)}
-          onHandOff={(name, note) => onHandOff(task.id, name, note)}
-          onDeleteForever={() => onDeleteForever(task.id)}
-        />
+    <div className="graveyard-ground" data-still={deciding > 0 ? 'true' : undefined}>
+      <Ghosts />
+
+      <ul className="graveyard">
+        {tasks.map((task, index) => (
+          <Tombstone
+            key={task.id}
+            task={task}
+            index={index}
+            project={projects.find((p) => p.id === task.project_id) ?? null}
+            onDecide={onDecide}
+            onResurrect={() => onResurrect(task.id)}
+            onHandOff={(name, note) => onHandOff(task.id, name, note)}
+            onDeleteForever={() => onDeleteForever(task.id)}
+          />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/**
+ * Four of them, drifting up behind the stones and fading out.
+ *
+ * Positions and timings are fixed in CSS rather than randomised, because a
+ * random value picked during render differs between the server and the browser
+ * and costs a hydration mismatch — a flourish is not worth React throwing the
+ * tree away and rebuilding it.
+ *
+ * The layer is inert: no pointer events, hidden from screen readers, and
+ * stacked under the stones, so the epitaphs are never drifted over and their
+ * contrast is unchanged.
+ */
+function Ghosts() {
+  return (
+    <div className="ghosts" aria-hidden="true">
+      {[0, 1, 2, 3].map((i) => (
+        <span className="ghost" key={i}>
+          <GhostIcon />
+        </span>
       ))}
-    </ul>
+    </div>
+  )
+}
+
+/** One path, even-odd filled, so the eyes are holes rather than a second
+ *  colour that would have to be kept in step with the background. */
+function GhostIcon() {
+  return (
+    <svg viewBox="0 0 40 52" fill="currentColor" fillRule="evenodd">
+      <path
+        d="M20 3c8.3 0 14 6.4 14 15v30l-4.7-3.8-4.6 3.8-4.7-3.8-4.6 3.8L10.7 44 6 47.8V18C6 9.4 11.7 3 20 3Z
+           M11.6 21a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Z
+           M23.4 21a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0Z"
+      />
+    </svg>
   )
 }
 
@@ -68,12 +125,16 @@ type Mode = 'rest' | 'handoff' | 'forever'
 
 function Tombstone({
   task,
+  index,
   project,
+  onDecide,
   onResurrect,
   onHandOff,
   onDeleteForever,
 }: {
   task: Task
+  index: number
+  onDecide: (busy: boolean) => void
   project: Project | null
   onResurrect: () => void
   onHandOff: (name: string, note: string | null) => void
@@ -85,6 +146,15 @@ function Tombstone({
   const [nameError, setNameError] = useState(false)
 
   const { lived, neglected } = lifespan(task)
+
+  // Reported from an effect rather than from each setMode call, so the count
+  // is released even if this stone unmounts mid-decision — which it does, the
+  // moment a hand-off succeeds and the task leaves the graveyard.
+  useEffect(() => {
+    if (mode === 'rest') return
+    onDecide(true)
+    return () => onDecide(false)
+  }, [mode, onDecide])
 
   function handOff() {
     const trimmed = name.trim()
@@ -103,7 +173,18 @@ function Tombstone({
   }
 
   return (
-    <li className="tombstone">
+    <li
+      className="tombstone"
+      /* Capped so a long graveyard does not take four seconds to arrive. */
+      style={{ '--settle-delay': `${Math.min(index, 7) * 55}ms` } as React.CSSProperties}
+    >
+      {/* Peeks over the dome on hover, on pointers that can hover. Decorative
+          and inert — it sits behind the stone and is never the thing you are
+          reaching for. */}
+      <span className="tombstone-peek" aria-hidden="true">
+        <GhostIcon />
+      </span>
+
       <p className="tombstone-epitaph">{copy.epitaph(task.title, neglected)}</p>
 
       <div className="tombstone-meta">
