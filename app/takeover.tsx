@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from 'react'
 
 import { PROJECT_COLORS } from '@/lib/colors'
+import { reactions } from '@/lib/copy'
 
 export type TakeoverContent = {
   /** Small tracked line above the title — "easter egg", "milestone". */
@@ -125,7 +126,7 @@ export function Takeover({
         ) : null}
 
         <p className="takeover-dismiss" aria-hidden="true">
-          click to dismiss
+          {reactions.takeoverDismiss}
         </p>
       </div>
     </div>

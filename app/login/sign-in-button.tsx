@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 
+import { auth } from '@/lib/copy'
 import { createClient } from '@/lib/supabase/client'
 
 export function SignInButton() {
@@ -34,7 +35,7 @@ export function SignInButton() {
     <>
       <button className="button" data-variant="outline" onClick={signIn} disabled={busy}>
         <GoogleMark />
-        {busy ? 'redirecting…' : 'continue with google'}
+        {busy ? auth.signingIn : auth.signIn}
       </button>
       {error ? (
         <p className="error-note" role="alert">

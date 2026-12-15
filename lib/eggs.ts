@@ -5,6 +5,7 @@
  * scattered conditionals. Anything touching localStorage is guarded — these run
  * during SSR too, where `window` does not exist.
  */
+import { capture, reactions } from './copy'
 import type { Task } from './types'
 
 export const MILESTONE_EVERY = 25
@@ -26,6 +27,8 @@ const KEY = {
   focus: 'daily-oof:focus',
   lastOpen: 'daily-oof:last-open',
   anniversary: 'daily-oof:anniversary-seen',
+  rotSeen: 'daily-oof:rot-explained',
+  muted: 'daily-oof:muted',
 } as const
 
 function read(key: string): string | null {
@@ -64,6 +67,18 @@ export function storeTheme(theme: Theme) {
   write(KEY.theme, theme)
 }
 
+/**
+ * The kill sound. Off is the quiet default for anyone who opens this in an
+ * office; the toggle sits next to the theme switch.
+ */
+export function storedMuted(): boolean {
+  return read(KEY.muted) !== '0'
+}
+
+export function storeMuted(muted: boolean) {
+  write(KEY.muted, muted ? '1' : '0')
+}
+
 /** Focus mode: sidebar away, list centred. What konami now unlocks. */
 export function storedFocus(): boolean {
   return read(KEY.focus) === '1'
@@ -85,6 +100,19 @@ export function claimFirstOpenOfDay(): boolean {
   const today = todayKey()
   if (read(KEY.lastOpen) === today) return false
   write(KEY.lastOpen, today)
+  return true
+}
+
+/**
+ * True once, ever: the first time anything in the list has gone stale.
+ *
+ * Claims its slot as it fires, so a refresh does not show it again. There is
+ * no way to see it a second time, which is the point — it explains a mechanic
+ * once and then trusts you to have understood.
+ */
+export function claimRotExplainer(): boolean {
+  if (read(KEY.rotSeen)) return false
+  write(KEY.rotSeen, '1')
   return true
 }
 
@@ -139,22 +167,20 @@ export function oldestOpenId(tasks: Task[]): string | null {
 
 /* --- copy ----------------------------------------------------------------- */
 
-/** Placeholder escalation when Enter is pressed on an empty field. */
-export const EMPTY_NAGS = [
-  'nothing?',
-  'still nothing',
-  'take your time',
-  'we can do this all day',
-  'fine. i can wait.',
-]
+/**
+ * Placeholder escalation when Enter is pressed on an empty field. Re-exported
+ * from the copy file rather than duplicated — these two lists drifted apart
+ * once already.
+ */
+export const EMPTY_NAGS: readonly string[] = capture.emptyNags
 
 /**
  * Past a certain amount of overdue, encouragement stops working. Naming it is
  * kinder than pretending it is fine.
  */
 export function avalancheLine(count: number): string {
-  if (count >= 25) return "it's fine. everything's fine."
-  if (count >= AVALANCHE_AT) return `${count} overdue. no notes.`
+  if (count >= 25) return reactions.avalancheWorst
+  if (count >= AVALANCHE_AT) return reactions.avalanche(count)
   return ''
 }
 
@@ -173,13 +199,10 @@ export function completionRemark(
   const age = ageInDays(task.created_at)
 
   if (Date.now() - new Date(task.created_at).getTime() < QUICK_MS) {
-    return { text: 'that was quick.', big: false }
+    return { text: reactions.quick, big: false }
   }
   if (task.id === oldestId && age >= 2) {
-    return {
-      text: `that one took ${age} ${age === 1 ? 'day' : 'days'}.`,
-      big: age >= BIG_REMARK_DAYS,
-    }
+    return { text: reactions.tookDays(age), big: age >= BIG_REMARK_DAYS }
   }
   return null
 }

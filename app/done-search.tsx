@@ -1,5 +1,7 @@
 'use client'
 
+import { views } from '@/lib/copy'
+
 /**
  * Takes the slot the capture field occupies everywhere else.
  *
@@ -22,8 +24,8 @@ export function DoneSearch({
         <input
           className="capture-input"
           value={value}
-          placeholder="search what you finished"
-          aria-label="Search completed tasks"
+          placeholder={views.search}
+          aria-label={views.searchLabel}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') onChange('')
@@ -35,7 +37,7 @@ export function DoneSearch({
             onClick={() => onChange('')}
             aria-label="Clear search"
           >
-            clear
+            {views.searchClear}
           </button>
         ) : null}
       </div>

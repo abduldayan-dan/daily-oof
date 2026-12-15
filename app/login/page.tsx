@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 
+import { auth } from '@/lib/copy'
 import { createClient } from '@/lib/supabase/server'
 
 import { Brand } from '../brand'
@@ -21,9 +22,7 @@ export default async function LoginPage({
       <div className="card">
         <div>
           <Brand as="h1" width={168} />
-          <p className="card-text">
-            the things you&rsquo;re putting off, neatly listed.
-          </p>
+          <p className="card-text">{auth.tagline}</p>
         </div>
 
         {error ? (

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
+import { views } from '@/lib/copy'
 import type { Task } from '@/lib/types'
 
 const COUNT_MS = 700
@@ -54,11 +55,12 @@ function Stat({ value, label }: { value: number; label: string }) {
 
 /** Something warmer than a number, without pretending every week is a triumph. */
 function headline(week: number, total: number): string {
-  if (total === 0) return 'nothing finished yet'
-  if (week === 0) return 'quiet week, but it all still counts'
-  if (week >= 15) return 'genuinely, that is a lot'
-  if (week >= 5) return 'look at you go'
-  return 'chipping away at it'
+  const lines = views.doneHeadline
+  if (total === 0) return lines.nothing
+  if (week === 0) return lines.quiet
+  if (week >= 15) return lines.lots
+  if (week >= 5) return lines.good
+  return lines.some
 }
 
 export function DoneSummary({ tasks }: { tasks: Task[] }) {
@@ -78,9 +80,9 @@ export function DoneSummary({ tasks }: { tasks: Task[] }) {
     <div className="done-summary">
       <p className="done-headline">{headline(week, done.length)}</p>
       <div className="done-stats">
-        <Stat value={week} label="this week" />
-        <Stat value={month} label="this month" />
-        <Stat value={done.length} label="all time" />
+        <Stat value={week} label={views.statWeek} />
+        <Stat value={month} label={views.statMonth} />
+        <Stat value={done.length} label={views.statAllTime} />
       </div>
     </div>
   )
