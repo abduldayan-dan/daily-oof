@@ -83,3 +83,34 @@ export function formatCompleted(timestamp: string): string {
     month: 'short',
   })
 }
+
+/**
+ * Whole days from one 'YYYY-MM-DD' to another. Negative if `to` is earlier.
+ *
+ * Both ends are local midnight, so the span between them is 23 or 25 hours on
+ * the two days a year that change. Rounding is what absorbs that; dividing and
+ * truncating would report 6 days for a week that crossed a spring forward.
+ */
+export function daysBetweenISO(from: string, to: string): number {
+  const start = toLocalDate(from)
+  const end = toLocalDate(to)
+  return Math.round((end.getTime() - start.getTime()) / 86_400_000)
+}
+
+/** The local calendar day a timestamp fell on, as 'YYYY-MM-DD'. */
+export function isoFromTimestamp(timestamp: string): string {
+  return isoFromDate(new Date(timestamp))
+}
+
+/**
+ * The Monday on or before a 'YYYY-MM-DD'.
+ *
+ * Weeks start on Monday here regardless of locale: the done record is grouped
+ * by working week, and a Sunday-start grid splits a Saturday's work away from
+ * the five days it belongs to.
+ */
+export function weekStartISO(iso: string): string {
+  const day = weekdayOf(iso)
+  const backToMonday = day === 0 ? 6 : day - 1
+  return addDaysISO(iso, -backToMonday)
+}

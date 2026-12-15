@@ -3,8 +3,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { normaliseColor } from '@/lib/colors'
+import { capture as captureCopy, rot as rotCopy } from '@/lib/copy'
 import { formatCompleted, formatDue, isOverdue } from '@/lib/dates'
-import { STALE_DAYS, ageInDays } from '@/lib/eggs'
+import { roastFor, rotOf } from '@/lib/rot'
 import type { Project, Task } from '@/lib/types'
 
 /** Keep in step with the save-flash animation in globals.css. */
@@ -13,6 +14,7 @@ const SAVE_FLASH_MS = 900
 export function TaskRow({
   task,
   projects,
+  todayIso,
   expanded,
   completing,
   entering,
@@ -32,6 +34,7 @@ export function TaskRow({
 }: {
   task: Task
   projects: Project[]
+  todayIso: string
   expanded: boolean
   completing: boolean
   entering: boolean
@@ -88,6 +91,11 @@ export function TaskRow({
   const overdue = isOverdue(task.due_date, task.completed_at)
   const done = Boolean(task.completed_at)
 
+  // Fresh tasks carry no rot attribute at all, so the common row stays exactly
+  // as it was and the CSS has nothing to undo.
+  const { days: rotDays, stage } = rotOf(task, todayIso)
+  const roast = stage === 'fresh' || stage === 'stale' ? null : roastFor(task, stage, rotDays)
+
   function commitTitle() {
     const trimmed = title.trim()
     if (!trimmed) {
@@ -105,6 +113,7 @@ export function TaskRow({
       }}
       className="task-row"
       data-priority={task.priority || undefined}
+      data-rot={stage === 'fresh' ? undefined : stage}
       data-done={done}
       data-completing={completing}
       data-entering={entering}
@@ -205,11 +214,15 @@ export function TaskRow({
             </span>
           ) : null}
 
-          {/* A shrug rather than a nag. Somebody a month past a due date does
-              not need the app raising its voice at them. */}
-          {overdue && task.due_date && ageInDays(task.due_date) >= STALE_DAYS ? (
-            <span className="task-meta-item task-stale">
-              been here a while
+          {/* How long it has been left alone. Replaces the old "been here a
+              while", which guessed from the due date; this counts the thing
+              the brief actually cares about. */}
+          {stage !== 'fresh' ? (
+            <span
+              className="task-meta-item task-age num"
+              title={`untouched for ${rotDays} days`}
+            >
+              {rotCopy.age(rotDays)}
             </span>
           ) : null}
 
@@ -225,6 +238,11 @@ export function TaskRow({
             </span>
           ) : null}
         </div>
+
+        {/* Shown on hover or focus while rotting, always once dying. Rendered
+            either way so it is in the accessibility tree rather than appearing
+            only to a mouse. */}
+        {roast ? <p className="task-roast">{roast}</p> : null}
       </div>
 
       <div className="task-actions">
@@ -279,7 +297,7 @@ export function TaskRow({
             className="task-notes"
             data-saved={saved === 'notes' ? 'true' : undefined}
             value={notes}
-            placeholder="notes"
+            placeholder={captureCopy.notesPlaceholder}
             aria-label="Notes"
             onChange={(e) => setNotes(e.target.value)}
             onBlur={() => {
@@ -296,7 +314,7 @@ export function TaskRow({
               value={task.project_id ?? ''}
               onChange={(e) => onUpdate({ project_id: e.target.value || null })}
             >
-              <option value="">no project</option>
+              <option value="">{captureCopy.noProject}</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}

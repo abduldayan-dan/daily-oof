@@ -1,5 +1,27 @@
 import { isOverdue, todayISO } from './dates'
+import { isDying } from './rot'
 import type { Task, View } from './types'
+
+/**
+ * Alive: neither finished nor buried.
+ *
+ * Buried tasks are gone from every list in the app — that is what burying
+ * means — and they come back only through the graveyard. Filtering here rather
+ * than in each view is what stops one of them reappearing in a count.
+ */
+export function isLive(task: Task): boolean {
+  return !task.completed_at && !task.buried_at
+}
+
+/** In the graveyard: buried, and nobody else has taken it on. */
+export function isBuried(task: Task): boolean {
+  return Boolean(task.buried_at) && !task.handed_off_at
+}
+
+/** Somebody else's problem now. Listed in the project, not the graveyard. */
+export function isHandedOff(task: Task): boolean {
+  return Boolean(task.handed_off_at)
+}
 
 /**
  * Sort order, straight from the brief: overdue first, then by due date, then
@@ -61,7 +83,7 @@ function sortCompleted(tasks: Task[]): Task[] {
 }
 
 export function selectTasks(tasks: Task[], view: View): Task[] {
-  const open = tasks.filter((t) => !t.completed_at)
+  const open = tasks.filter(isLive)
 
   switch (view.kind) {
     case 'all':
@@ -75,16 +97,40 @@ export function selectTasks(tasks: Task[], view: View): Task[] {
     }
 
     case 'done':
-      return sortCompleted(tasks.filter((t) => t.completed_at))
+      return sortCompleted(
+        tasks.filter((t) => t.completed_at && !t.buried_at),
+      )
 
     case 'project':
       return byPosition(open.filter((t) => t.project_id === view.projectId))
+
+    // These three draw themselves from the full task list rather than from a
+    // filtered slice, so there is nothing for the list renderer to show.
+    case 'graveyard':
+    case 'sweep':
+    case 'wrapped':
+      return []
   }
+}
+
+/** Newest grave first. */
+export function selectBuried(tasks: Task[]): Task[] {
+  return tasks
+    .filter(isBuried)
+    .sort((a, b) => (b.buried_at ?? '').localeCompare(a.buried_at ?? ''))
+}
+
+/** Longest wait first — the one most likely to need chasing. */
+export function selectHandedOff(tasks: Task[], projectId?: string): Task[] {
+  return tasks
+    .filter(isHandedOff)
+    .filter((t) => (projectId ? t.project_id === projectId : true))
+    .sort((a, b) => (a.handed_off_at ?? '').localeCompare(b.handed_off_at ?? ''))
 }
 
 /** Open task counts per project id, plus the top-level view counts. */
 export function openCounts(tasks: Task[]) {
-  const open = tasks.filter((t) => !t.completed_at)
+  const open = tasks.filter(isLive)
   const today = todayISO()
 
   const byProject = new Map<string, number>()
@@ -97,5 +143,8 @@ export function openCounts(tasks: Task[]) {
     all: open.length,
     today: open.filter((t) => t.due_date && t.due_date <= today).length,
     byProject,
+    graveyard: tasks.filter(isBuried).length,
+    // What the sweep will ask about. Shown as a number, never as a notification.
+    dying: open.filter((t) => isDying(t, today)).length,
   }
 }

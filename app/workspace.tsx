@@ -4,8 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { createClient } from '@/lib/supabase/client'
 import { nextColor } from '@/lib/colors'
-import { errors } from '@/lib/copy'
-import { todayISO } from '@/lib/dates'
+import {
+  cockpit as cockpitCopy,
+  errors,
+  fun,
+  graveyard as graveyardCopy,
+  nav,
+  reactions,
+  rot as rotCopy,
+  sweep as sweepCopy,
+  views as viewsCopy,
+} from '@/lib/copy'
+import { addDaysISO, isoFromTimestamp } from '@/lib/dates'
 import {
   COMBO_TARGET,
   COMBO_WINDOW_MS,
@@ -14,78 +24,75 @@ import {
   avalancheLine,
   claimAnniversary,
   claimFirstOpenOfDay,
+  claimRotExplainer,
   completedCount,
   completionRemark,
   oldestOpenId,
   overdueCount,
   storeFocus,
+  storeMuted,
   storeTheme,
   storedFocus,
+  storedMuted,
   storedTheme,
   type Theme,
 } from '@/lib/eggs'
-import { isManualView, openCounts, selectTasks } from '@/lib/sort'
+import { rotOf } from '@/lib/rot'
+import { isManualView, openCounts, selectBuried, selectTasks } from '@/lib/sort'
+import { playKill } from '@/lib/sound'
 import type { Project, Task, TaskEventType, View } from '@/lib/types'
 
 import { Capture, type Draft, type Nudge } from './capture'
 import { Confetti } from './confetti'
 import { DoneSearch } from './done-search'
 import { DoneSummary } from './done-summary'
+import { Graveyard } from './graveyard'
+import { ProjectCockpit } from './project-cockpit'
 import { Sidebar } from './sidebar'
+import { Sweep } from './sweep'
 import { TaskList } from './task-list'
 import { TaskSections } from './task-sections'
 import { Takeover, type TakeoverContent } from './takeover'
 import { useIdle, useKonami } from './use-eggs'
+import { useToday } from './use-today'
+import { Wrapped } from './wrapped'
 
 /** Keep these in step with --complete-ms and the delete animation in globals.css. */
 const COMPLETE_MS = 320
 const DELETE_MS = 220
 const RESTORE_MS = 260
 const NUDGE_MS = 2600
+/** A nudge you can act on holds longer — 2.6s is not an undo window. */
+const NUDGE_ACTION_MS = 7000
 
 type EmptyCopy = { title: string; hint: string }
 
-/** Say what to do next, never "nothing here". */
+/**
+ * The empty and just-cleared states, from the copy file.
+ *
+ * The graveyard, the sweep and wrapped render their own screens including
+ * their own empty states, so they never reach these.
+ */
 const EMPTY_STATES: Record<View['kind'], EmptyCopy> = {
-  all: {
-    title: 'nothing here. suspicious.',
-    hint: "type it up top. we both know there's something.",
-  },
-  today: {
-    title: "today's clear.",
-    hint: 'enjoy it, or go give something a due date.',
-  },
-  done: {
-    title: 'nothing finished yet.',
-    hint: "bold strategy. let's see how it plays out.",
-  },
-  project: {
-    title: "this one's empty.",
-    hint: 'add something before anyone notices.',
-  },
+  ...viewsCopy.empty,
+  graveyard: { title: '', hint: '' },
+  sweep: { title: '', hint: '' },
+  wrapped: { title: '', hint: '' },
 }
 
-/**
- * Shown only when you emptied the view yourself, just now. Arriving at an empty
- * list is not an achievement; clearing one is.
- */
-const CLEARED_STATES: Partial<Record<View['kind'], EmptyCopy>> = {
-  all: {
-    title: 'zero oofs. remarkable.',
-    hint: 'nothing left on the list. this is as good as it gets.',
-  },
-  today: {
-    title: 'today is beaten.',
-    hint: 'genuinely, go outside.',
-  },
-  project: {
-    title: 'project cleared.',
-    hint: 'someone has been suspiciously productive.',
-  },
-}
+const CLEARED_STATES: Partial<Record<View['kind'], EmptyCopy>> = viewsCopy.cleared
 
 /** Gap between neighbours when seeding or appending. */
 const POSITION_STEP = 1000
+
+/**
+ * Fields whose change counts as touching a task, and so resets its rot.
+ *
+ * Completing or burying one is not touching it, and neither is anything the
+ * app writes on your behalf — a rot clock that resets itself is not measuring
+ * anything.
+ */
+const TOUCHING_FIELDS = ['title', 'notes', 'due_date', 'project_id'] as const
 
 /**
  * Midpoint between two neighbours, so a drop rewrites one row instead of
@@ -105,15 +112,19 @@ function viewKey(view: View) {
 export function Workspace({
   initialTasks,
   initialProjects,
+  initialToday,
   email,
   userId,
 }: {
   initialTasks: Task[]
   initialProjects: Project[]
+  /** The server's idea of today, so rot renders identically on both sides. */
+  initialToday: string
   email: string
   userId: string
 }) {
   const supabase = useMemo(() => createClient(), [])
+  const todayIso = useToday(initialToday)
 
   const [tasks, setTasks] = useState<Task[]>(initialTasks)
   const [projects, setProjects] = useState<Project[]>(initialProjects)
@@ -129,6 +140,7 @@ export function Workspace({
 
   // --- eggs ---------------------------------------------------------------
   const [theme, setTheme] = useState<Theme>('system')
+  const [muted, setMuted] = useState(true)
   const [focus, setFocus] = useState(false)
   const [takeover, setTakeover] = useState<TakeoverContent | null>(null)
   const [nudge, setNudge] = useState<Nudge | null>(null)
@@ -155,14 +167,16 @@ export function Workspace({
   const showNudge = useCallback((next: Nudge) => {
     const now = Date.now()
     const last = lastNudge.current
-    if (last && last.text === next.text && now - last.at < 10_000) return
+    // Never swallow one with an action: burying two tasks with the same title
+    // would otherwise lose the second undo.
+    if (!next.action && last && last.text === next.text && now - last.at < 10_000) return
     lastNudge.current = { text: next.text, at: now }
     setNudge(next)
   }, [])
 
   useEffect(() => {
     if (!nudge) return
-    const id = setTimeout(() => setNudge(null), NUDGE_MS)
+    const id = setTimeout(() => setNudge(null), nudge.ms ?? NUDGE_MS)
     return () => clearTimeout(id)
   }, [nudge])
 
@@ -189,6 +203,7 @@ export function Workspace({
   useEffect(() => {
     setTheme(storedTheme())
     setFocus(storedFocus())
+    setMuted(storedMuted())
   }, [])
 
   // 'system' leaves the attribute off so prefers-color-scheme decides.
@@ -197,6 +212,20 @@ export function Workspace({
     if (theme === 'system') delete root.dataset.theme
     else root.dataset.theme = theme
   }, [theme])
+
+  /**
+   * Deliberately not written as a state updater. React double-invokes those in
+   * development to flush out impure ones, which plays the sound twice — the
+   * exact class of bug that check exists to find.
+   */
+  const toggleMute = useCallback(() => {
+    const next = !muted
+    setMuted(next)
+    storeMuted(next)
+    // Play it as it is switched on, so the toggle demonstrates itself instead
+    // of making you go and finish a task to find out.
+    if (!next) playKill()
+  }, [muted])
 
   const cycleTheme = useCallback(() => {
     setTheme((current) => {
@@ -216,11 +245,9 @@ export function Workspace({
         const next = !current
         storeFocus(next)
         celebrate({
-          kicker: 'easter egg',
-          title: next ? 'focus mode.' : 'everything back.',
-          subtitle: next
-            ? 'just you and the oofs. do it again to bring the sidebar back.'
-            : 'the sidebar returns.',
+          kicker: reactions.eggKicker,
+          title: next ? reactions.focusOn : reactions.focusOff,
+          subtitle: next ? reactions.focusOnSubtitle : reactions.focusOffSubtitle,
         })
         return next
       })
@@ -249,9 +276,11 @@ export function Workspace({
     const years = claimAnniversary(initialTasks)
     if (years) {
       queueTakeover({
-        kicker: 'anniversary',
-        title: years === 1 ? 'one year of oofs.' : `${years} years of oofs.`,
-        subtitle: `${initialTasks.filter((t) => t.completed_at).length} finished so far.`,
+        kicker: reactions.anniversaryKicker,
+        title: reactions.anniversary(years),
+        subtitle: reactions.anniversarySubtitle(
+          initialTasks.filter((t) => t.completed_at).length,
+        ),
         ms: 3600,
         tone: 'burst',
       })
@@ -259,17 +288,35 @@ export function Workspace({
     }
     if (claimFirstOpenOfDay()) {
       queueTakeover({
-        kicker: 'good morning',
+        kicker: reactions.morningKicker,
         title: new Date().toLocaleDateString(undefined, {
           weekday: 'long',
           day: 'numeric',
           month: 'long',
         }),
-        subtitle: 'a fresh set of oofs.',
+        subtitle: reactions.morningSubtitle,
         ms: 2800,
       })
     }
   }, [initialTasks, queueTakeover])
+
+  /**
+   * The rot meter, explained once, the first time anything in the list has
+   * actually gone stale. Explaining it on day one would be explaining
+   * something that has not happened yet.
+   */
+  const [rotExplainer, setRotExplainer] = useState(false)
+  const rotChecked = useRef(false)
+
+  useEffect(() => {
+    if (rotChecked.current) return
+    const anyStale = tasks.some(
+      (task) => rotOf(task, todayIso).stage !== 'fresh',
+    )
+    if (!anyStale) return
+    rotChecked.current = true
+    if (claimRotExplainer()) setRotExplainer(true)
+  }, [tasks, todayIso])
 
   const visible = useMemo(() => {
     const selected = selectTasks(tasks, view)
@@ -287,8 +334,26 @@ export function Workspace({
 
   const counts = useMemo(() => {
     const base = openCounts(tasks)
-    return { ...base, done: tasks.filter((t) => t.completed_at).length }
+    return {
+      ...base,
+      done: tasks.filter((t) => t.completed_at && !t.buried_at).length,
+    }
   }, [tasks])
+
+  /** The kill count. Counted from completed_at, the same source as Wrapped. */
+  const killsThisWeek = useMemo(() => {
+    const from = addDaysISO(todayIso, -6)
+    return tasks.filter(
+      (t) => t.completed_at && isoFromTimestamp(t.completed_at) >= from,
+    ).length
+  }, [tasks, todayIso])
+
+  const buried = useMemo(() => selectBuried(tasks), [tasks])
+
+  const project =
+    view.kind === 'project'
+      ? (projects.find((p) => p.id === view.projectId) ?? null)
+      : null
 
   const selectView = useCallback((next: View) => {
     setClearedView(null)
@@ -303,9 +368,12 @@ export function Workspace({
    * that failed because its audit line failed would be the wrong trade, and
    * there is nothing useful to tell anyone about a missing event.
    *
-   * Only 'created' is written here. Completions are counted from
-   * tasks.completed_at instead, because a task toggled done, undone and done
-   * again would log two of them and quietly inflate the count.
+   * Completions are the one transition deliberately not recorded: a task
+   * toggled done, undone and done again would log two of them, the table is
+   * append-only by design, and the count would be permanently wrong. Kills are
+   * counted from tasks.completed_at instead. Everything a column cannot
+   * reconstruct — a second burial, a resurrection, a verdict in the sweep —
+   * goes here.
    */
   const logEvents = useCallback(
     (entries: { task_id: string; type: TaskEventType }[]) => {
@@ -480,18 +548,18 @@ export function Workspace({
         // in Today.
         if (selectTasks(after, { kind: 'all' }).length === 0) {
           celebrate({
-            kicker: 'all clear',
-            title: 'nothing left.',
-            subtitle: 'the whole list. gone.',
+            kicker: reactions.allClearKicker,
+            title: reactions.allClear,
+            subtitle: reactions.allClearSubtitle,
           })
         }
 
         const finished = completedCount(after)
         if (finished > 0 && finished % MILESTONE_EVERY === 0) {
           celebrate({
-            kicker: 'milestone',
-            title: `${finished} oofs survived.`,
-            subtitle: 'that is a lot of things you did not want to do.',
+            kicker: reactions.milestoneKicker,
+            title: reactions.milestone(finished),
+            subtitle: reactions.milestoneSubtitle,
           })
         } else {
           // Chain completions that land close together, otherwise fall back to
@@ -502,23 +570,28 @@ export function Workspace({
           )
           if (combo.current.length >= COMBO_TARGET) {
             celebrate({
-              kicker: 'combo',
-              title: `${combo.current.length} in a row.`,
-              subtitle: 'somebody is on a tear.',
+              kicker: reactions.comboKicker,
+              title: reactions.combo(combo.current.length),
+              subtitle: reactions.comboSubtitle,
             })
           } else {
             const remark = completionRemark(task, oldestOpenId(tasks))
             if (remark?.big) {
               celebrate({
-                kicker: 'finally',
+                kicker: reactions.oldestKicker,
                 title: remark.text,
-                subtitle: 'the oldest thing on your list. gone.',
+                subtitle: reactions.oldestSubtitle,
               })
             } else if (remark) {
               showNudge({ text: remark.text })
             }
           }
         }
+
+        // Sound and animation start together. The sound is gated on the mute
+        // toggle only: it is not motion, and someone who asked for less motion
+        // has not asked for less audio.
+        if (!muted) playKill()
 
         setCompleting((prev) => new Set(prev).add(task.id))
         await new Promise((resolve) => setTimeout(resolve, COMPLETE_MS))
@@ -531,7 +604,7 @@ export function Workspace({
         // Putting one back. Play the completion in reverse so it reads as an
         // undo rather than the row silently reappearing.
         setRestoringId(task.id)
-        showNudge({ text: 'changed your mind?' })
+        showNudge({ text: reactions.undoHint })
         await new Promise((resolve) => setTimeout(resolve, RESTORE_MS))
         setRestoringId(null)
       }
@@ -553,7 +626,7 @@ export function Workspace({
         setError(`Could not update that task — ${error.message}`)
       }
     },
-    [supabase, tasks, view, queueTakeover, showNudge, celebrate],
+    [supabase, tasks, view, muted, showNudge, celebrate],
   )
 
   /** Resolves true when the write landed, so the row can confirm it visibly. */
@@ -562,39 +635,278 @@ export function Workspace({
       const before = tasks.find((t) => t.id === id)
       if (!before) return false
 
-      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)))
+      const touched = TOUCHING_FIELDS.some((field) => field in patch)
+      const full: Partial<Task> = touched
+        ? { ...patch, last_touched_at: new Date().toISOString() }
+        : patch
 
-      const { error } = await supabase.from('tasks').update(patch).eq('id', id)
+      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...full } : t)))
+
+      const { error } = await supabase.from('tasks').update(full).eq('id', id)
       if (error) {
         setTasks((prev) => prev.map((t) => (t.id === id ? before : t)))
         setError(`Could not save that change — ${error.message}`)
         return false
       }
+
+      // A reschedule is a verdict on a task, and the sweep's tally depends on
+      // the record. Nothing else in a patch is worth an event.
+      if ('due_date' in patch) {
+        logEvents([{ task_id: id, type: 'rescheduled' }])
+      }
       return true
     },
-    [supabase, tasks],
+    [supabase, tasks, logEvents],
   )
 
-  const deleteTask = useCallback(
+  /**
+   * Burying: what the delete button now does.
+   *
+   * Nothing is destroyed. The row leaves every list, a tombstone appears in the
+   * graveyard, and the toast offers one click back. There is no confirm dialog
+   * precisely because there is nothing to confirm — the brief reserves the only
+   * dialog in the app for the one action that is genuinely final.
+   */
+  const buryTask = useCallback(
     async (id: string) => {
-      const before = tasks
+      const task = tasks.find((t) => t.id === id)
+      if (!task) return
+
+      const buriedAt = new Date().toISOString()
 
       // Start the write and the collapse together, so the animation is spent on
       // feedback rather than added on top of the round trip.
-      const write = supabase.from('tasks').delete().eq('id', id)
+      const write = supabase
+        .from('tasks')
+        .update({ buried_at: buriedAt })
+        .eq('id', id)
 
       setDeletingId(id)
       await new Promise((resolve) => setTimeout(resolve, DELETE_MS))
       setDeletingId(null)
-      setTasks((prev) => prev.filter((t) => t.id !== id))
+      setTasks((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, buried_at: buriedAt } : t)),
+      )
 
       const { error } = await write
       if (error) {
+        setTasks((prev) =>
+          prev.map((t) => (t.id === id ? { ...t, buried_at: null } : t)),
+        )
+        setError(`Could not bury that task — ${error.message}`)
+        return
+      }
+
+      logEvents([{ task_id: id, type: 'buried' }])
+      showNudge({
+        text: graveyardCopy.buried(task.title),
+        ms: NUDGE_ACTION_MS,
+        action: { label: graveyardCopy.undo, run: () => void unbury(id) },
+      })
+    },
+    // `unbury` is declared below and is stable; referencing it through the
+    // closure keeps the pair readable without a forward-declared ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [supabase, tasks, logEvents, showNudge],
+  )
+
+  /**
+   * Straight back to where it was, with its rot untouched.
+   *
+   * Undo and resurrect are deliberately different: undo says the burial was a
+   * mistake, so the task returns exactly as it was and logs nothing. Resurrect
+   * says you have changed your mind, so it comes back fresh and goes on the
+   * record.
+   */
+  const unbury = useCallback(
+    async (id: string) => {
+      setTasks((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, buried_at: null } : t)),
+      )
+      setRestoringId(id)
+      setTimeout(() => setRestoringId(null), RESTORE_MS)
+
+      const { error } = await supabase
+        .from('tasks')
+        .update({ buried_at: null })
+        .eq('id', id)
+
+      if (error) {
+        setError(`Could not bring that back — ${error.message}`)
+        return
+      }
+      showNudge({ text: graveyardCopy.undone })
+    },
+    [supabase, showNudge],
+  )
+
+  /** Out of the graveyard and back on the list, fresh, on the record. */
+  const resurrectTask = useCallback(
+    async (id: string) => {
+      const task = tasks.find((t) => t.id === id)
+      if (!task) return
+
+      const now = new Date().toISOString()
+      const patch = { buried_at: null, last_touched_at: now }
+
+      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)))
+
+      const { error } = await supabase.from('tasks').update(patch).eq('id', id)
+      if (error) {
+        setTasks((prev) =>
+          prev.map((t) =>
+            t.id === id
+              ? { ...t, buried_at: task.buried_at, last_touched_at: task.last_touched_at }
+              : t,
+          ),
+        )
+        setError(`Could not resurrect that task — ${error.message}`)
+        return
+      }
+
+      logEvents([{ task_id: id, type: 'resurrected' }])
+      showNudge({ text: graveyardCopy.resurrected(task.title) })
+    },
+    [supabase, tasks, logEvents, showNudge],
+  )
+
+  /**
+   * Handing a task to someone.
+   *
+   * It stays buried — it is not on your list either way — but it leaves the
+   * graveyard and appears in its project's record instead, because "Sara has
+   * this" is a different fact from "I gave up on this".
+   */
+  const handOffTask = useCallback(
+    async (id: string, name: string, note: string | null) => {
+      const task = tasks.find((t) => t.id === id)
+      if (!task) return
+
+      const now = new Date().toISOString()
+      const patch = {
+        handed_off_to: name,
+        handed_off_note: note,
+        handed_off_at: now,
+        // Buried as well, for a task handed off straight from an open list.
+        buried_at: task.buried_at ?? now,
+      }
+
+      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)))
+
+      const { error } = await supabase.from('tasks').update(patch).eq('id', id)
+      if (error) {
+        setTasks((prev) => prev.map((t) => (t.id === id ? task : t)))
+        setError(`Could not hand that over — ${error.message}`)
+        return
+      }
+
+      logEvents([{ task_id: id, type: 'handed_off' }])
+      showNudge({ text: graveyardCopy.handedOff(name) })
+    },
+    [supabase, tasks, logEvents, showNudge],
+  )
+
+  /** They did not do it. Back to you, fresh, with the handoff cleared. */
+  const takeBackTask = useCallback(
+    async (id: string) => {
+      const task = tasks.find((t) => t.id === id)
+      if (!task) return
+
+      const patch = {
+        handed_off_to: null,
+        handed_off_note: null,
+        handed_off_at: null,
+        buried_at: null,
+        last_touched_at: new Date().toISOString(),
+      }
+
+      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)))
+
+      const { error } = await supabase.from('tasks').update(patch).eq('id', id)
+      if (error) {
+        setTasks((prev) => prev.map((t) => (t.id === id ? task : t)))
+        setError(`Could not take that back — ${error.message}`)
+        return
+      }
+      showNudge({ text: cockpitCopy.takenBack })
+    },
+    [supabase, tasks, showNudge],
+  )
+
+  /**
+   * The only thing in this app that destroys data, reachable only from a
+   * tombstone and only behind the one confirm dialog that exists. The event
+   * rows go with it: task_events cascades on delete.
+   */
+  const deleteForever = useCallback(
+    async (id: string) => {
+      const before = tasks
+      setTasks((prev) => prev.filter((t) => t.id !== id))
+
+      const { error } = await supabase.from('tasks').delete().eq('id', id)
+      if (error) {
         setTasks(before)
         setError(`Could not delete that task — ${error.message}`)
+        return
       }
+      showNudge({ text: graveyardCopy.foreverDone })
     },
-    [supabase, tasks],
+    [supabase, tasks, showNudge],
+  )
+
+  /* --- the sweep's three verdicts ---------------------------------------- */
+
+  /** Keep: the rot clock goes back to zero and nothing else changes. */
+  const keepTask = useCallback(
+    async (id: string) => {
+      const before = tasks.find((t) => t.id === id)
+      if (!before) return
+
+      const now = new Date().toISOString()
+      setTasks((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, last_touched_at: now } : t)),
+      )
+
+      const { error } = await supabase
+        .from('tasks')
+        .update({ last_touched_at: now })
+        .eq('id', id)
+
+      if (error) {
+        // Put the rot back. A keep that silently failed would drop the task
+        // out of the queue and quietly leave it rotting until next week.
+        setTasks((prev) =>
+          prev.map((t) =>
+            t.id === id ? { ...t, last_touched_at: before.last_touched_at } : t,
+          ),
+        )
+        setError(`Could not keep that one — ${error.message}`)
+        return
+      }
+      logEvents([{ task_id: id, type: 'kept' }])
+    },
+    [supabase, tasks, logEvents],
+  )
+
+  /** Reschedule: a new date, which also counts as touching it. */
+  const rescheduleTask = useCallback(
+    (id: string, date: string) => {
+      void updateTask(id, { due_date: date })
+    },
+    [updateTask],
+  )
+
+  /** Updates the project's status line and stamps when that happened. */
+  const setStatusLine = useCallback(
+    (id: string, line: string | null) => {
+      void updateProject(id, {
+        status_line: line,
+        status_updated_at: new Date().toISOString(),
+      })
+    },
+    // updateProject is declared below; it is a stable useCallback.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
   )
 
   /**
@@ -627,7 +939,7 @@ export function Workspace({
               .eq('id', t.id),
           ),
         )
-        showNudge({ text: 'tidied up the ordering. try that again.' })
+        showNudge({ text: reactions.reordered })
         return
       }
 
@@ -731,7 +1043,11 @@ export function Workspace({
   const signOut = useCallback(async () => {
     // Hold the farewell briefly rather than jumping straight to /login, which
     // reads like the app crashed.
-    queueTakeover({ kicker: 'signing out', title: 'see you tomorrow.', ms: 1800 })
+    queueTakeover({
+      kicker: reactions.signOutKicker,
+      title: reactions.signOut,
+      ms: 1800,
+    })
     await supabase.auth.signOut()
     setTimeout(() => {
       window.location.href = '/login'
@@ -739,37 +1055,53 @@ export function Workspace({
   }, [supabase, queueTakeover])
 
   // Lowercase throughout: UI copy is lowercase by design, not by oversight.
-  const title =
-    view.kind === 'project'
-      ? (projects.find((p) => p.id === view.projectId)?.name ?? 'project')
-      : view.kind === 'all'
-        ? 'all'
-        : view.kind === 'today'
-          ? 'today'
-          : 'done'
+  const TITLES: Record<View['kind'], string> = {
+    all: nav.all,
+    today: nav.today,
+    done: nav.done,
+    project: project?.name ?? 'project',
+    graveyard: graveyardCopy.title,
+    sweep: sweepCopy.title,
+    wrapped: fun.wrapped.navLabel,
+  }
+  const title = TITLES[view.kind]
+
+  /** The three screens that draw themselves. No capture bar, no count, no list. */
+  const ownScreen =
+    view.kind === 'graveyard' || view.kind === 'sweep' || view.kind === 'wrapped'
 
   const lifetime = completedCount(tasks)
 
-  const count = showLifetime ? lifetime : visible.length
+  const count = showLifetime
+    ? lifetime
+    : view.kind === 'graveyard'
+      ? buried.length
+      : view.kind === 'sweep'
+        ? counts.dying
+        : view.kind === 'project'
+          ? counts.byProject.get(view.projectId) ?? 0
+          : visible.length
+
   const countWord = showLifetime
-    ? 'finished, all time'
+    ? viewsCopy.countLifetime
     : view.kind === 'done'
-      ? 'survived'
-      : 'open'
+      ? viewsCopy.countSurvived
+      : view.kind === 'graveyard'
+        ? viewsCopy.countBuried
+        : view.kind === 'sweep'
+          ? viewsCopy.countAwaiting
+          : viewsCopy.countOpen
 
   // Past a certain pile of overdue, encouragement stops landing. Naming it is
   // kinder than pretending everything is on track.
   const avalanche =
-    view.kind === 'done' ? '' : avalancheLine(overdueCount(tasks, todayISO()))
+    view.kind === 'done' ? '' : avalancheLine(overdueCount(tasks, todayIso))
 
   const justCleared = clearedView === viewKey(view)
   const searching = view.kind === 'done' && query.trim().length > 0
 
   const empty = searching
-    ? {
-        title: 'nothing matches that.',
-        hint: 'try a shorter word, or clear the search.',
-      }
+    ? viewsCopy.noMatch
     : ((justCleared ? CLEARED_STATES[view.kind] : undefined) ??
       EMPTY_STATES[view.kind])
 
@@ -792,10 +1124,13 @@ export function Workspace({
         onSelect={selectView}
         projects={projects}
         counts={counts}
+        killsThisWeek={killsThisWeek}
         email={email}
         enteringProjectId={enteringProjectId}
         theme={theme}
+        muted={muted}
         onCycleTheme={cycleTheme}
+        onToggleMute={toggleMute}
         onCreateProject={createProject}
         onUpdateProject={updateProject}
         onDeleteProject={deleteProject}
@@ -807,7 +1142,7 @@ export function Workspace({
           {/* Done is the one view you cannot capture from — it is a record, not
               a place to add work. The search takes the same slot so the top of
               the page keeps its shape between views. */}
-          {view.kind === 'done' ? (
+          {ownScreen ? null : view.kind === 'done' ? (
             <DoneSearch value={query} onChange={setQuery} />
           ) : (
             <Capture
@@ -823,7 +1158,18 @@ export function Workspace({
 
           {nudge ? (
             <p className="nudge" data-shake={nudge.shake || undefined} role="status">
-              {nudge.text}
+              <span>{nudge.text}</span>
+              {nudge.action ? (
+                <button
+                  className="nudge-action"
+                  onClick={() => {
+                    nudge.action?.run()
+                    setNudge(null)
+                  }}
+                >
+                  {nudge.action.label}
+                </button>
+              ) : null}
             </p>
           ) : null}
 
@@ -841,64 +1187,127 @@ export function Workspace({
             <h1 className="view-title">{title}</h1>
             {/* `detail` is the browser's own click counter, so a triple-click
                 needs no timers of our own. */}
-            <span
-              className="view-count"
-              onClick={(e) => {
-                if (e.detail === 3) setShowLifetime(true)
-              }}
-            >
-              <span className="num">{count}</span> {countWord}
-            </span>
+            {/* Wrapped is a card, not a list — there is nothing here to
+                count, and "0 open" beside it reads as a bug. */}
+            {view.kind === 'wrapped' ? null : (
+              <span
+                className="view-count"
+                onClick={(e) => {
+                  if (e.detail === 3) setShowLifetime(true)
+                }}
+              >
+                <span className="num">{count}</span> {countWord}
+              </span>
+            )}
           </header>
 
           {avalanche ? <p className="avalanche">{avalanche}</p> : null}
 
-          {visible.length === 0 ? (
-            <div className="empty">
-              {justCleared ? <Confetti /> : null}
-              <p className="empty-title">{empty.title}</p>
-              <p className="empty-hint">{empty.hint}</p>
-              <div className="empty-marks" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </div>
+          {/* Shown once, ever. Dismissed by reading it — there is no control,
+              because it never comes back. */}
+          {rotExplainer && !ownScreen ? (
+            <div className="rot-explainer" role="status">
+              <span className="rot-explainer-title">{rotCopy.explainerTitle}</span>
+              <span className="rot-explainer-text">{rotCopy.explainer}</span>
             </div>
-          ) : (
-            /* Keyed on the view so switching remounts the rows and the stagger
-               plays. Rows are keyed by task id inside a view, so this never
-               fires when a single task is completed or deleted. */
-            (() => {
-              const rowProps = {
-                projects,
-                draggable: isManualView(view),
-                expandedId,
-                completing,
-                enteringId,
-                deletingId,
-                restoringId,
-                onExpand: (id: string) =>
-                  setExpandedId((current) => (current === id ? null : id)),
-                onToggle: toggleTask,
-                onUpdate: updateTask,
-                onDelete: deleteTask,
-                onReorder: reorderTask,
-              }
+          ) : null}
 
-              // Section 6 of the brand spec groups the all view under project
-              // headings. Today is driven by dates and Done is a record, so
-              // both stay flat.
-              return view.kind === 'all' ? (
-                <TaskSections
-                  key={viewKey(view)}
-                  tasks={visible}
+          {(() => {
+            const rowProps = {
+              projects,
+              todayIso,
+              draggable: isManualView(view),
+              expandedId,
+              completing,
+              enteringId,
+              deletingId,
+              restoringId,
+              onExpand: (id: string) =>
+                setExpandedId((current) => (current === id ? null : id)),
+              onToggle: toggleTask,
+              onUpdate: updateTask,
+              onDelete: buryTask,
+              onReorder: reorderTask,
+            }
+
+            if (view.kind === 'graveyard') {
+              return (
+                <Graveyard
+                  tasks={buried}
+                  projects={projects}
+                  onResurrect={resurrectTask}
+                  onHandOff={handOffTask}
+                  onDeleteForever={deleteForever}
+                />
+              )
+            }
+
+            if (view.kind === 'sweep') {
+              // Keyed on the day so a sweep left open overnight starts again
+              // rather than working through yesterday's queue.
+              return (
+                <Sweep
+                  key={todayIso}
+                  tasks={tasks}
+                  projects={projects}
+                  todayIso={todayIso}
+                  onKeep={keepTask}
+                  onReschedule={rescheduleTask}
+                  onBury={buryTask}
+                />
+              )
+            }
+
+            if (view.kind === 'wrapped') {
+              return <Wrapped tasks={tasks} projects={projects} todayIso={todayIso} />
+            }
+
+            // Where Was I?: the project page is a cockpit, not a filtered list.
+            // It needs every task in the project, including done and handed
+            // off, so it reads from `tasks` rather than from `visible`.
+            if (view.kind === 'project' && project) {
+              return (
+                <ProjectCockpit
+                  key={project.id}
+                  project={project}
+                  tasks={tasks.filter((t) => t.project_id === project.id)}
+                  query={query}
+                  onQuery={setQuery}
+                  onStatus={(line) => setStatusLine(project.id, line)}
+                  onTakeBack={takeBackTask}
                   {...rowProps}
                 />
-              ) : (
-                <TaskList key={viewKey(view)} tasks={visible} {...rowProps} />
               )
-            })()
-          )}
+            }
+
+            if (visible.length === 0) {
+              return (
+                <div className="empty">
+                  {justCleared ? <Confetti /> : null}
+                  <p className="empty-title">{empty.title}</p>
+                  <p className="empty-hint">{empty.hint}</p>
+                  <div className="empty-marks" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                </div>
+              )
+            }
+
+            /* Keyed on the view so switching remounts the rows and the stagger
+               plays. Rows are keyed by task id inside a view, so this never
+               fires when a single task is completed or buried. */
+
+            // Section 6 of the brand spec groups the all view under project
+            // headings. Today is driven by dates and Done is a record, so
+            // both stay flat.
+            return view.kind === 'all' ? (
+              <TaskSections key={viewKey(view)} tasks={visible} {...rowProps} />
+            ) : (
+              <TaskList key={viewKey(view)} tasks={visible} {...rowProps} />
+            )
+          })()}
         </div>
       </main>
     </div>

@@ -50,6 +50,13 @@
   /* Priority is one flag now, not three levels — see lib/types.ts. */
   --priority: #b4503f;
 
+  /* Rot. Three steps of fading, each measured against --bg: 8.0, 5.9 and
+     4.6 to one. The last is the floor the brief sets, so do not darken --bg
+     or lighten these without re-measuring. */
+  --rot-stale: #4a4a50;
+  --rot-rotting: #5e5e63;
+  --rot-dying: #6e6e72;
+
   /* Project dots carry the colour each project was given. The spec draws a
      green dot, but the palette and its picker predate it and were kept
      deliberately — see the summary. */
@@ -124,6 +131,11 @@
 
     --warn: #e0806f;
     --priority: #e0806f;
+
+    /* 24, 15 and 4.9 to one against the dark ground. */
+    --rot-stale: #c4c4c9;
+    --rot-rotting: #a1a1a6;
+    --rot-dying: #7e7e84;
   }
 }
 
@@ -153,6 +165,10 @@
 
   --warn: #e0806f;
   --priority: #e0806f;
+
+  --rot-stale: #c4c4c9;
+  --rot-rotting: #a1a1a6;
+  --rot-dying: #7e7e84;
 }
 
 /* --- Reset ---------------------------------------------------------------- */
@@ -948,9 +964,86 @@ input.task-title:focus {
   color: var(--warn);
 }
 
-.task-stale {
+/* --- Rot -----------------------------------------------------------------
+   Three steps of fading, as colours rather than opacity. Opacity would fade
+   the row's own background through it and makes the result impossible to
+   measure; these are picked to clear 4.5:1 at every stage, in both themes.
+
+   The fade deepens as the task ages, which is the brief's progression. The
+   roast is what gets louder in exchange. */
+
+.task-age {
+  color: inherit;
+}
+
+.task-row[data-rot='stale'] .task-title,
+.task-row[data-rot='stale'] .task-meta {
+  color: var(--rot-stale);
+}
+
+.task-row[data-rot='rotting'] .task-title,
+.task-row[data-rot='rotting'] .task-meta {
+  color: var(--rot-rotting);
+}
+
+.task-row[data-rot='dying'] .task-title,
+.task-row[data-rot='dying'] .task-meta {
+  color: var(--rot-dying);
+}
+
+/* An overdue date still reads as overdue whatever the row is doing. */
+.task-row[data-rot] .task-due[data-overdue='true'] {
+  color: var(--warn);
+}
+
+.task-roast {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.3;
+  color: var(--green-text);
+  margin-top: 3px;
+}
+
+/* Rotting: on hover or keyboard focus. Dying: always, no hiding from it.
+   Collapsed with height rather than display:none so it stays in the
+   accessibility tree for a reader that is not hovering anything. */
+.task-row[data-rot='rotting'] .task-roast {
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity var(--tick-ms) var(--ease-out);
+}
+
+.task-row[data-rot='rotting']:hover .task-roast,
+.task-row[data-rot='rotting']:focus-within .task-roast {
+  height: auto;
+  opacity: 1;
+}
+
+/* The one-off explainer, the first time anything goes stale. */
+.rot-explainer {
+  border: 1px solid var(--line-strong);
+  border-left: 2px solid var(--green-text);
+  border-radius: var(--r-item);
+  padding: var(--sp-3);
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.rot-explainer-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--text);
+}
+
+.rot-explainer-text {
+  font-size: 13px;
   color: var(--muted);
-  opacity: 0.8;
+  flex: 1;
+  min-width: 220px;
 }
 
 .task-actions {
@@ -1677,6 +1770,439 @@ input.task-title[data-saved='true'] {
 }
 
 /* ==========================================================================
+   Sidebar notes
+   ========================================================================== */
+
+/* The quiet lines under the nav: the verdict count, the kill count. Indented
+   to the same optical left edge as a nav item's label, not its icon. */
+.sidebar-note {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 2px 10px 2px 36px;
+}
+
+/* ==========================================================================
+   The graveyard
+   ========================================================================== */
+
+/* Two up where there is room. Tombstones are the thing people screenshot, so
+   they are given width rather than squeezed into a list. */
+.graveyard {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--sp-4);
+}
+
+/* Domed top, square foot. The only shape in the app that is not a rectangle,
+   and it earns it by being the one thing that has to read as an object. */
+.tombstone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  /* The arch and the padding are a pair: at a 80px radius the curve has
+     eaten 7px of the inset by the time the first line starts at 48px, so the
+     30px of side padding keeps the epitaph clear of it. Change one and
+     re-check the other, or the first line clips into the dome. */
+  padding: 48px 30px var(--sp-5);
+  border: 1px solid var(--line-strong);
+  border-radius: 80px 80px var(--r-tag) var(--r-tag);
+  background: var(--field);
+  text-align: center;
+}
+
+.tombstone-epitaph {
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.tombstone-meta {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tombstone-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.tombstone-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  text-align: left;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.text-button[data-danger='true'] {
+  color: var(--warn);
+}
+
+.forever-title {
+  font-size: 14px;
+  color: var(--text);
+}
+
+/* ==========================================================================
+   The weekly sweep
+   ========================================================================== */
+
+.sweep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.sweep-progress {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sweep-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-field);
+  background: var(--field);
+  animation: row-in 180ms var(--ease-out) backwards;
+}
+
+.sweep-title {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+/* The card's own meta must not inherit a rot fade — there is no row here to
+   fade, and the point of the card is that you can read it. */
+.sweep-card .task-meta {
+  color: var(--muted);
+}
+
+.sweep-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.sweep-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+}
+
+.sweep-hint {
+  font-size: 12px;
+  color: var(--placeholder);
+}
+
+/* ==========================================================================
+   Project cockpit
+   ========================================================================== */
+
+.cockpit {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.cockpit-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.cockpit-status {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.cockpit-status-line {
+  flex: 1;
+  min-width: 240px;
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.cockpit-status-line[data-empty='true'] {
+  color: var(--placeholder);
+}
+
+.cockpit-status-line:hover {
+  color: var(--green-text);
+}
+
+.cockpit-status-input {
+  font-family: var(--font-display);
+  font-size: 20px;
+  border-bottom: 1px solid var(--green-text);
+  padding-bottom: 2px;
+}
+
+.cockpit-status-age {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* The gap lives on the group, not on the label: the fresh group has no label
+   and would otherwise run straight on from the one above it. */
+.cockpit-stage + .cockpit-stage {
+  margin-top: var(--sp-5);
+}
+
+.cockpit-stage-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: var(--sp-1);
+}
+
+.cockpit-stage-label[data-rot='dying']   { color: var(--rot-dying); }
+.cockpit-stage-label[data-rot='rotting'] { color: var(--rot-rotting); }
+.cockpit-stage-label[data-rot='stale']   { color: var(--rot-stale); }
+
+.cockpit-empty {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.handed-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.handed-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line);
+  align-items: flex-start;
+}
+
+.handed-row .task-title {
+  white-space: normal;
+}
+
+.handed-note {
+  font-size: 13px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.cockpit-week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin-top: var(--sp-3);
+}
+
+.cockpit-week-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.done-record {
+  list-style: none;
+}
+
+.done-record-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.done-record-row .task-title {
+  color: var(--muted);
+  flex: 1;
+}
+
+/* ==========================================================================
+   Oof Wrapped
+   ========================================================================== */
+
+.wrapped {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+/* Composed for a screenshot: one card, nothing cropped, the numbers large
+   enough to read at thumbnail size. */
+.wrapped-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-7) var(--sp-6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-panel);
+  background: var(--field);
+}
+
+.wrapped-kicker {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--green-text);
+}
+
+.wrapped-title {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.wrapped-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-7);
+}
+
+.wrapped-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.wrapped-value {
+  font-family: var(--font-ui);
+  font-size: 48px;
+  line-height: 1;
+  color: var(--green-text);
+}
+
+.wrapped-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wrapped-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  border-top: 1px solid var(--rule);
+  padding-top: var(--sp-4);
+}
+
+.wrapped-note {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.wrapped-note dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wrapped-note dd {
+  font-size: 14px;
+  color: var(--text);
+  text-align: right;
+}
+
+.wrapped-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.wrapped-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Showing client names is the state worth noticing, so it is the one that
+   changes colour. */
+.wrapped-hint[data-revealed='true'] {
+  color: var(--warn);
+}
+
+/* ==========================================================================
+   Nudge with an undo
+   ========================================================================== */
+
+.nudge {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.nudge-action {
+  color: var(--green-text);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ==========================================================================
+   The kill
+   ========================================================================== */
+
+/* A ring off the checkbox as the row goes. 320ms, same as the collapse, so the
+   two read as one gesture rather than a sequence. */
+@keyframes kill-ring {
+  from { opacity: 0.85; transform: scale(1); }
+  to   { opacity: 0; transform: scale(2.6); }
+}
+
+.task-row[data-completing='true'] .task-checkbox::before {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid var(--green-text);
+  pointer-events: none;
+  animation: kill-ring var(--complete-ms) var(--ease-out) forwards;
+}
+
+/* ==========================================================================
    Reduced motion
 
    All of the above is optional. Completion still collapses the row and
@@ -1709,9 +2235,22 @@ input.task-title[data-saved='true'] {
   }
 
   .task-row[data-completing='true'] .task-checkbox,
-  .task-row[data-completing='true'] .task-title::after {
+  .task-row[data-completing='true'] .task-title::after,
+  .sweep-card {
     animation-duration: 1ms;
     animation-delay: 0ms;
+  }
+
+  /* The kill ring goes entirely rather than flashing for a millisecond. The
+     sound and the row collapsing still confirm the action. */
+  .task-row[data-completing='true'] .task-checkbox::before {
+    animation: none;
+    display: none;
+  }
+
+  /* A roast that only appears on hover needs no transition to do so. */
+  .task-row[data-rot='rotting'] .task-roast {
+    transition: none;
   }
 
   .takeover-kicker {

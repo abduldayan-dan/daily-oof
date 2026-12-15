@@ -25,6 +25,7 @@ export function TaskSections({
 }: {
   tasks: Task[]
   projects: Project[]
+  todayIso: string
   draggable: boolean
   expandedId: string | null
   completing: Set<string>

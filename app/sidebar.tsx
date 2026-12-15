@@ -3,6 +3,7 @@
 import { useState } from 'react'
 
 import { PROJECT_COLORS, normaliseColor, type ProjectColor } from '@/lib/colors'
+import { fun, graveyard, nav, sweep } from '@/lib/copy'
 import type { Project, View } from '@/lib/types'
 
 import { Brand } from './brand'
@@ -12,6 +13,9 @@ type Counts = {
   today: number
   done: number
   byProject: Map<string, number>
+  graveyard: number
+  /** Tasks the weekly sweep will ask about. A number, never a notification. */
+  dying: number
 }
 
 export function Sidebar({
@@ -19,10 +23,13 @@ export function Sidebar({
   onSelect,
   projects,
   counts,
+  killsThisWeek,
   email,
   enteringProjectId,
   theme,
+  muted,
   onCycleTheme,
+  onToggleMute,
   onCreateProject,
   onUpdateProject,
   onDeleteProject,
@@ -32,10 +39,13 @@ export function Sidebar({
   onSelect: (view: View) => void
   projects: Project[]
   counts: Counts
+  killsThisWeek: number
   email: string
   enteringProjectId: string | null
   theme: 'system' | 'light' | 'dark'
+  muted: boolean
   onCycleTheme: () => void
+  onToggleMute: () => void
   onCreateProject: (name: string) => void
   onUpdateProject: (id: string, patch: Partial<Project>) => void
   onDeleteProject: (id: string) => void
@@ -57,31 +67,7 @@ export function Sidebar({
       <Brand />
 
       <div className="sidebar-section">
-        <NavItem
-          icon={<ListIcon />}
-          label="all"
-          count={counts.all}
-          current={view.kind === 'all'}
-          onClick={() => onSelect({ kind: 'all' })}
-        />
-        <NavItem
-          icon={<SunIcon />}
-          label="today"
-          count={counts.today}
-          current={view.kind === 'today'}
-          onClick={() => onSelect({ kind: 'today' })}
-        />
-        <NavItem
-          icon={<CheckBoxIcon />}
-          label="done"
-          count={counts.done}
-          current={view.kind === 'done'}
-          onClick={() => onSelect({ kind: 'done' })}
-        />
-      </div>
-
-      <div className="sidebar-section">
-        <p className="sidebar-label">projects</p>
+        <p className="sidebar-label">{nav.projects}</p>
 
         {projects.map((project) =>
           editingId === project.id ? (
@@ -134,7 +120,7 @@ export function Sidebar({
             className="attr-control"
             autoFocus
             maxLength={80}
-            placeholder="project name"
+            placeholder={nav.newProjectPlaceholder}
             aria-label="New project name"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -152,9 +138,70 @@ export function Sidebar({
             <span className="nav-dot-slot" aria-hidden="true">
               <PlusIcon />
             </span>
-            <span className="nav-name">new project</span>
+            <span className="nav-name">{nav.newProject}</span>
           </button>
         )}
+      </div>
+
+      {/* Projects lead the sidebar, so these come after them. "all" is still
+          the landing view; it is simply no longer the first thing read. */}
+      <div className="sidebar-section">
+        <NavItem
+          icon={<ListIcon />}
+          label={nav.all}
+          count={counts.all}
+          current={view.kind === 'all'}
+          onClick={() => onSelect({ kind: 'all' })}
+        />
+        <NavItem
+          icon={<SunIcon />}
+          label={nav.today}
+          count={counts.today}
+          current={view.kind === 'today'}
+          onClick={() => onSelect({ kind: 'today' })}
+        />
+        <NavItem
+          icon={<CheckBoxIcon />}
+          label={nav.done}
+          count={counts.done}
+          current={view.kind === 'done'}
+          onClick={() => onSelect({ kind: 'done' })}
+        />
+      </div>
+
+      <div className="sidebar-section">
+        <NavItem
+          icon={<TombstoneIcon />}
+          label={graveyard.navLabel}
+          count={counts.graveyard}
+          current={view.kind === 'graveyard'}
+          onClick={() => onSelect({ kind: 'graveyard' })}
+        />
+        <NavItem
+          icon={<BroomIcon />}
+          label={sweep.navLabel}
+          count={counts.dying}
+          current={view.kind === 'sweep'}
+          onClick={() => onSelect({ kind: 'sweep' })}
+        />
+        <NavItem
+          icon={<CardIcon />}
+          label={fun.wrapped.navLabel}
+          current={view.kind === 'wrapped'}
+          onClick={() => onSelect({ kind: 'wrapped' })}
+        />
+
+        {/* The verdict line, spelled out. The count beside "sweep" is the
+            number; this says what it is for. */}
+        {counts.dying > 0 ? (
+          <p className="sidebar-note">
+            {counts.dying === 1 ? sweep.verdictCountOne : sweep.verdictCount(counts.dying)}
+          </p>
+        ) : null}
+
+        {killsThisWeek > 0 ? (
+          <p className="sidebar-note num">{fun.killsThisWeek(killsThisWeek)}</p>
+        ) : null}
       </div>
 
       <div className="sidebar-footer">
@@ -167,16 +214,25 @@ export function Sidebar({
         <button
           className="theme-toggle"
           onClick={onCycleTheme}
-          aria-label={`Theme: ${theme}. Change it.`}
-          title={`theme: ${theme}`}
+          aria-label={nav.themeLabel(theme)}
+          title={nav.theme(theme)}
         >
           {theme === 'dark' ? <MoonIcon /> : theme === 'light' ? <SunIcon /> : <AutoIcon />}
         </button>
         <button
           className="theme-toggle"
+          onClick={onToggleMute}
+          aria-pressed={!muted}
+          aria-label={muted ? fun.muteOff : fun.muteOn}
+          title={muted ? fun.muteOff : fun.muteOn}
+        >
+          {muted ? <MutedIcon /> : <SoundIcon />}
+        </button>
+        <button
+          className="theme-toggle"
           onClick={onSignOut}
           aria-label="Sign out"
-          title="sign out"
+          title={nav.signOut}
         >
           <ExitIcon />
         </button>
@@ -273,26 +329,23 @@ function ProjectEditor({
 
       {confirmingDelete ? (
         <>
-          <p className="editor-warning">
-            delete &ldquo;{project.name}&rdquo;? its tasks are kept and simply
-            lose their project.
-          </p>
+          <p className="editor-warning">{nav.projectDeleteWarning(project.name)}</p>
           <div className="editor-actions">
             <button className="text-button" onClick={onDelete}>
-              yes, delete
+              {nav.projectDeleteConfirm}
             </button>
             <button className="text-button" onClick={() => setConfirmingDelete(false)}>
-              keep it
+              {nav.projectDeleteCancel}
             </button>
           </div>
         </>
       ) : (
         <div className="editor-actions">
           <button className="text-button" onClick={() => setConfirmingDelete(true)}>
-            delete
+            {nav.projectDelete}
           </button>
           <button className="text-button" onClick={save}>
-            save
+            {nav.projectSave}
           </button>
         </div>
       )}
@@ -377,6 +430,56 @@ function AutoIcon() {
     <svg {...S} aria-hidden="true">
       <circle cx="8" cy="8" r="5.35" />
       <path d="M8 2.65a5.35 5.35 0 0 1 0 10.7z" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/* A headstone: domed top on a flat base, with the ground line under it. */
+function TombstoneIcon() {
+  return (
+    <svg {...S} aria-hidden="true">
+      <path d="M4.2 12.9V7.1a3.8 3.8 0 0 1 7.6 0v5.8" />
+      <path d="M2.6 12.9h10.8" />
+      <path d="M8 6.4v3.4M6.7 7.8h2.6" />
+    </svg>
+  )
+}
+
+/* A broom, angled so it reads as sweeping rather than as a flag. */
+function BroomIcon() {
+  return (
+    <svg {...S} aria-hidden="true">
+      <path d="M13.2 2.8 7.4 8.6" />
+      <path d="M9.1 6.9 3.1 12.9h4.1l3.6-3.6z" />
+      <path d="M5.3 10.7l1.9 2.2" />
+    </svg>
+  )
+}
+
+/* The wrapped card: a page with its numbers on it. */
+function CardIcon() {
+  return (
+    <svg {...S} aria-hidden="true">
+      <rect x="3.1" y="2.65" width="9.8" height="10.7" rx="1.6" />
+      <path d="M5.6 6.1h4.8M5.6 8.6h4.8M5.6 11.1h2.6" />
+    </svg>
+  )
+}
+
+function SoundIcon() {
+  return (
+    <svg {...S} aria-hidden="true">
+      <path d="M7.4 3.2 4.6 5.8H2.7v4.4h1.9l2.8 2.6z" />
+      <path d="M10 6.1a3.1 3.1 0 0 1 0 3.8M12 4.4a5.6 5.6 0 0 1 0 7.2" />
+    </svg>
+  )
+}
+
+function MutedIcon() {
+  return (
+    <svg {...S} aria-hidden="true">
+      <path d="M7.4 3.2 4.6 5.8H2.7v4.4h1.9l2.8 2.6z" />
+      <path d="M10.2 6.4l3.1 3.2M13.3 6.4l-3.1 3.2" />
     </svg>
   )
 }

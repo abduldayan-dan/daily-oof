@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 
+import { todayISO } from '@/lib/dates'
 import type { Project, Task } from '@/lib/types'
 import { createClient } from '@/lib/supabase/server'
 
@@ -34,6 +35,9 @@ export default async function Home() {
     <Workspace
       initialTasks={(tasks.data as Task[]) ?? []}
       initialProjects={(projects.data as Project[]) ?? []}
+      /* Rot is rendered into this HTML, so the client's first paint has to
+         agree with it about what day it is. See app/use-today.ts. */
+      initialToday={todayISO()}
       email={(data.claims.email as string) ?? ''}
       userId={data.claims.sub as string}
     />

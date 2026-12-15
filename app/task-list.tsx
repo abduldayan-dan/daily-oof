@@ -15,6 +15,7 @@ import { useDragOrder } from './use-drag-order'
 export function TaskList({
   tasks,
   projects,
+  todayIso,
   draggable,
   expandedId,
   completing,
@@ -29,6 +30,7 @@ export function TaskList({
 }: {
   tasks: Task[]
   projects: Project[]
+  todayIso: string
   draggable: boolean
   expandedId: string | null
   completing: Set<string>
@@ -69,6 +71,7 @@ export function TaskList({
             key="row"
             task={task}
             projects={projects}
+            todayIso={todayIso}
             expanded={expandedId === task.id}
             completing={completing.has(task.id)}
             entering={enteringId === task.id}

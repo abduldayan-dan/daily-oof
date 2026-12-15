@@ -62,9 +62,12 @@ export type TaskEvent = {
   created_at: string
 }
 
-/** The three top-level views, plus a per-project view. */
+/** Every place the main pane can be. */
 export type View =
   | { kind: 'all' }
   | { kind: 'today' }
   | { kind: 'done' }
   | { kind: 'project'; projectId: string }
+  | { kind: 'graveyard' }
+  | { kind: 'sweep' }
+  | { kind: 'wrapped' }

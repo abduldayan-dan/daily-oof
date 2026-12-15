@@ -17,7 +17,14 @@ export type Draft = {
   priority: boolean
 }
 
-export type Nudge = { text: string; shake?: boolean }
+export type Nudge = {
+  text: string
+  shake?: boolean
+  /** How long to hold it. Longer when there is something to click. */
+  ms?: number
+  /** An undo, usually. The only interactive thing a nudge may carry. */
+  action?: { label: string; run: () => void }
+}
 
 const PROMPT_MS = 4000
 
@@ -434,7 +441,7 @@ export function Capture({
               value={effectiveProjectId ?? ''}
               onChange={(e) => setManualProjectId(e.target.value || null)}
             >
-              <option value="">no project</option>
+              <option value="">{copy.noProject}</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
