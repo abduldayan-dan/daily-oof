@@ -42,6 +42,8 @@ export type Task = {
    * migration; those sink to the bottom rather than jumping to the top.
    */
   position: number | null
+  /** Manual order within this task's project. Null until one is dragged. */
+  project_position: number | null
 }
 
 /** What happened, as opposed to what is currently true. Feeds Oof Wrapped. */

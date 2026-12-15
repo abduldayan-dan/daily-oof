@@ -72,15 +72,24 @@ export function ProjectCockpit({
    * sixty-eight days does not earn the first line by having been ignored the
    * longest.
    *
-   * Creation order rather than the manual one, which is why dragging is off in
-   * a project (see isManualView): a list that is sorted by date cannot also be
-   * arranged by hand, and a drag that springs back is worse than no drag.
+   * That is the default, not the law. Drag anything and this project keeps the
+   * order you gave it, in project_position — its own column, so arranging a
+   * project leaves "all" alone. A task that has never been placed sorts above
+   * the ones that have, which keeps the promise the default makes either way:
+   * the newest thing is the first thing.
    */
   const open = useMemo(
     () =>
       tasks
         .filter(isLive)
-        .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '')),
+        .sort((a, b) => {
+          const ap = a.project_position
+          const bp = b.project_position
+          if (ap != null && bp != null) return ap - bp
+          if (ap != null) return 1
+          if (bp != null) return -1
+          return (b.created_at ?? '').localeCompare(a.created_at ?? '')
+        }),
     [tasks],
   )
 

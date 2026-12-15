@@ -460,6 +460,10 @@ export function Workspace({
           handed_off_note: null,
           handed_off_at: null,
           position: positionAt(index),
+          // Left unplaced on purpose. A project sorts unplaced tasks above
+          // arranged ones, so a new task arrives at the top of its project
+          // whether or not that project has been arranged by hand.
+          project_position: null,
         }
         return optimistic
       })
@@ -948,53 +952,95 @@ export function Workspace({
    */
   const reorderTask = useCallback(
     async (id: string, toIndex: number, siblings: Task[]) => {
+      // Which order is on screen is which order a drop is rearranging. "all"
+      // keeps one global order; a project keeps its own, so arranging a
+      // project does not quietly reshuffle "all" behind you.
+      const field = view.kind === 'project' ? 'project_position' : 'position'
+      const valueOf = (task: Task) =>
+        field === 'position' ? task.position : task.project_position
+
       const ordered = siblings.filter((t) => t.id !== id)
-      const prev = ordered[toIndex - 1]?.position ?? null
-      const next = ordered[toIndex]?.position ?? null
+
+      /**
+       * Writes one number to every row of the list, in the order given.
+       *
+       * Rolls the whole list back together if any single write fails. A
+       * partial order is worse than the old one: half the rows would move and
+       * the other half would not, and nothing on screen would say so.
+       */
+      const writeAll = async (rows: Task[]) => {
+        const spaced = rows.map((task, index) => ({
+          ...task,
+          [field]: (index + 1) * POSITION_STEP,
+        }))
+        setTasks((all) => all.map((t) => spaced.find((sp) => sp.id === t.id) ?? t))
+
+        const results = await Promise.all(
+          spaced.map((t) =>
+            supabase
+              .from('tasks')
+              .update({ [field]: (t as Task & Record<string, number>)[field] })
+              .eq('id', t.id),
+          ),
+        )
+
+        const failed = results.find((r) => r.error)
+        if (failed?.error) {
+          setTasks((all) => all.map((t) => rows.find((r) => r.id === t.id) ?? t))
+          setError(`Could not save that order - ${failed.error.message}`)
+          return false
+        }
+        return true
+      }
+
+      // A project has no manual order until somebody makes one, so the first
+      // drop has no numbers to find a midpoint between. It writes the whole
+      // list once, in its finished order; every drop after this one is a
+      // single write again.
+      if (siblings.some((t) => valueOf(t) == null)) {
+        const moved = siblings.find((t) => t.id === id)
+        if (!moved) return
+        await writeAll([
+          ...ordered.slice(0, toIndex),
+          moved,
+          ...ordered.slice(toIndex),
+        ])
+        return
+      }
+
+      const prev = valueOf(ordered[toIndex - 1] ?? ({} as Task)) ?? null
+      const next = valueOf(ordered[toIndex] ?? ({} as Task)) ?? null
 
       // Halving the gap forever eventually runs out of float. Dropping onto the
       // same seam ~50 times gets here; spacing the whole view out again costs
       // one write per row, and only then.
       if (prev != null && next != null && Math.abs(next - prev) < 1e-6) {
-        const spaced = siblings.map((task, index) => ({
-          ...task,
-          position: (index + 1) * POSITION_STEP,
-        }))
-        setTasks((all) =>
-          all.map((t) => spaced.find((sp) => sp.id === t.id) ?? t),
-        )
-        await Promise.all(
-          spaced.map((t) =>
-            supabase
-              .from('tasks')
-              .update({ position: t.position })
-              .eq('id', t.id),
-          ),
-        )
+        await writeAll(siblings)
         showNudge({ text: reactions.reordered })
         return
       }
 
       const position = positionBetween(prev, next)
-      const before = tasks.find((t) => t.id === id)?.position ?? null
+      const dragged = tasks.find((t) => t.id === id)
+      const before = dragged ? valueOf(dragged) : null
 
       setTasks((all) =>
-        all.map((t) => (t.id === id ? { ...t, position } : t)),
+        all.map((t) => (t.id === id ? { ...t, [field]: position } : t)),
       )
 
       const { error } = await supabase
         .from('tasks')
-        .update({ position })
+        .update({ [field]: position })
         .eq('id', id)
 
       if (error) {
         setTasks((all) =>
-          all.map((t) => (t.id === id ? { ...t, position: before } : t)),
+          all.map((t) => (t.id === id ? { ...t, [field]: before } : t)),
         )
         setError(`Could not move that task - ${error.message}`)
       }
     },
-    [supabase, tasks, showNudge],
+    [supabase, tasks, showNudge, view],
   )
 
   const createProject = useCallback(

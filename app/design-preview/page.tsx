@@ -55,6 +55,9 @@ const base = {
   notes: null,
   completed_at: null,
   position: null,
+  /* Null everywhere, so the preview shows a project in its default state:
+     newest first, never arranged by hand. */
+  project_position: null,
   updated_at: stamp(0),
   last_touched_at: stamp(0),
   buried_at: null,

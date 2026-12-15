@@ -74,12 +74,12 @@ function byPosition(tasks: Task[]): Task[] {
 /**
  * Where a drag means something.
  *
- * Not a project: that list is sorted oldest-first by creation, so a dropped
- * row would spring straight back to where it came from. Offering a drag that
- * does nothing is worse than not offering one.
+ * Both of these keep a manual order, but in different columns: "all" writes
+ * `position`, a project writes `project_position`. Two numbers rather than
+ * one, so arranging a project does not quietly reorder "all" as well.
  */
 export function isManualView(view: View): boolean {
-  return view.kind === 'all'
+  return view.kind === 'all' || view.kind === 'project'
 }
 
 /** Done view reads as history: most recently finished first. */
