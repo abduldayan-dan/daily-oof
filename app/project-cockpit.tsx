@@ -59,13 +59,18 @@ export function ProjectCockpit({
   const { todayIso } = row
 
   /**
-   * Oldest first, and nothing reorders it.
+   * Newest first, and nothing reorders it.
    *
    * This list was grouped by rot stage, worst first, which meant a task
    * silently jumped to the top of its project on the day it turned fourteen —
    * you would come back to a project and find it rearranged by something you
    * did not do. The rot is still on every row, where it says the same thing
    * without moving anything.
+   *
+   * Most recently added at the top, because what you just put in a project is
+   * what you are most likely to be looking for, and a thing that has been open
+   * sixty-eight days does not earn the first line by having been ignored the
+   * longest.
    *
    * Creation order rather than the manual one, which is why dragging is off in
    * a project (see isManualView): a list that is sorted by date cannot also be
@@ -75,7 +80,7 @@ export function ProjectCockpit({
     () =>
       tasks
         .filter(isLive)
-        .sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? '')),
+        .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '')),
     [tasks],
   )
 
