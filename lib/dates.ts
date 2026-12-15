@@ -15,9 +15,34 @@ export function todayISO(): string {
 }
 
 /** Parse 'YYYY-MM-DD' into a Date at local midnight. */
-function toLocalDate(iso: string): Date {
+export function toLocalDate(iso: string): Date {
   const [year, month, day] = iso.split('-').map(Number)
   return new Date(year, month - 1, day)
+}
+
+/** Format a Date as 'YYYY-MM-DD' using its local parts, never its UTC ones. */
+export function isoFromDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+/**
+ * Shift a 'YYYY-MM-DD' by whole days.
+ *
+ * Going through a local Date rather than adding 86,400,000 milliseconds is
+ * what makes this survive daylight saving: on the two days a year that are 23
+ * or 25 hours long, millisecond arithmetic lands on the wrong calendar day.
+ */
+export function addDaysISO(iso: string, days: number): string {
+  const date = toLocalDate(iso)
+  date.setDate(date.getDate() + days)
+  return isoFromDate(date)
+}
+
+/** Day of the week for a 'YYYY-MM-DD', 0 = Sunday. */
+export function weekdayOf(iso: string): number {
+  return toLocalDate(iso).getDay()
 }
 
 export function isOverdue(dueDate: string | null, completedAt: string | null) {

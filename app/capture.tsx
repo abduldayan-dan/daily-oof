@@ -1,45 +1,42 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { capture as copy } from '@/lib/copy'
 import { todayISO } from '@/lib/dates'
-import {
-  EMPTY_NAGS,
-  STREAK_TARGET,
-  STREAK_WINDOW_MS,
-  findDuplicate,
-} from '@/lib/eggs'
-import type { Priority, Project, Task, View } from '@/lib/types'
+import { STREAK_TARGET, STREAK_WINDOW_MS, findDuplicate } from '@/lib/eggs'
+import { isProjectHeader, parseCapture, splitPastedList } from '@/lib/parse'
+import type { Project, Task, View } from '@/lib/types'
 
 export type Draft = {
   title: string
   project_id: string | null
+  /** A project that does not exist yet. Created once, before the tasks. */
+  new_project_name: string | null
   due_date: string | null
-  priority: Priority | null
+  priority: boolean
 }
 
 export type Nudge = { text: string; shake?: boolean }
 
-/**
- * Rendered on the server too, so the first value must match on both sides. The
- * hour-aware set is swapped in after mount — reading the clock during render
- * would mismatch whenever server and browser disagree about the time.
- */
-const DEFAULT_PROMPTS = ['name the dread', 'what are you avoiding?', 'go on, admit it']
+const PROMPT_MS = 4000
 
 function promptsForHour(hour: number): string[] {
-  if (hour >= 21 || hour < 5) return ['go home', 'this can wait until tomorrow', 'still up?']
-  if (hour >= 17) return ['still here?', 'one more, then?', "what's left?"]
-  if (hour >= 12) return ['name the dread', "what's nagging you?", 'what are you avoiding?']
-  return DEFAULT_PROMPTS
+  if (hour >= 21 || hour < 5) return [...copy.promptsNight]
+  if (hour >= 17) return [...copy.promptsEvening]
+  if (hour >= 12) return [...copy.promptsAfternoon]
+  return [...copy.promptsDefault]
 }
-
-const PROMPT_MS = 4000
 
 /**
  * The bar the whole app is arranged around: autofocused, never in a modal,
- * Enter alone saves. The three tags stay closed until reached for, because
- * every control on show is a decision to skip past before typing.
+ * Enter alone saves.
+ *
+ * What you type is parsed on every keystroke and the guesses appear as chips
+ * before anything is written. The chips are the confirmation step — including
+ * for a #project that does not exist yet, which is why the new-project chip
+ * says so rather than looking like any other. Clicking any chip puts its words
+ * back in the title, so a wrong guess costs one click and never eats input.
  */
 export function Capture({
   projects,
@@ -54,49 +51,131 @@ export function Capture({
   view: View
   openTasks: Task[]
   resetSignal: number
-  onCreate: (draft: Draft) => void
+  /** An array because pasting a list is one confirm for many tasks. */
+  onCreate: (drafts: Draft[]) => void
   /** Inline, for feedback that must not interrupt typing. */
   onNudge: (nudge: Nudge) => void
   /** Full-page, for anything discovered or earned. */
   onCelebrate: (content: { kicker?: string; title: string; subtitle?: string }) => void
 }) {
-  const [title, setTitle] = useState('')
-  const [projectId, setProjectId] = useState<string | null>(null)
-  const [dueDate, setDueDate] = useState('')
-  const [priority, setPriority] = useState<Priority | ''>('')
+  const [raw, setRaw] = useState('')
+  const [manualProjectId, setManualProjectId] = useState<string | null>(null)
+  const [manualDate, setManualDate] = useState('')
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set())
 
   const [showDate, setShowDate] = useState(false)
   const [showProject, setShowProject] = useState(false)
-  const [showPriority, setShowPriority] = useState(false)
+
+  /** Lines held back from a pasted list, waiting on one confirm. */
+  const [pending, setPending] = useState<string[] | null>(null)
 
   const [promptIndex, setPromptIndex] = useState(0)
-  const [prompts, setPrompts] = useState<string[]>(DEFAULT_PROMPTS)
+  const [prompts, setPrompts] = useState<string[]>([...copy.promptsDefault])
   const [thunk, setThunk] = useState(false)
   const [nagIndex, setNagIndex] = useState(0)
+  const [focused, setFocused] = useState(false)
 
+  const inputRef = useRef<HTMLInputElement>(null)
   const recent = useRef<number[]>([])
   const warnedFor = useRef<string | null>(null)
+
+  const today = todayISO()
 
   useEffect(() => {
     setPrompts(promptsForHour(new Date().getHours()))
   }, [])
 
   useEffect(() => {
-    if (title) return
+    if (raw) return
     const id = setInterval(() => setPromptIndex((i) => (i + 1) % prompts.length), PROMPT_MS)
     return () => clearInterval(id)
-  }, [title, prompts.length])
+  }, [raw, prompts.length])
 
   useEffect(() => {
-    if (resetSignal > 0) setTitle('')
+    if (resetSignal > 0) setRaw('')
   }, [resetSignal])
+
+  /**
+   * "N" from anywhere lands here, Esc leaves. Listening on the window rather
+   * than the field is the whole point — the field already has focus when the
+   * page loads, so a shortcut bound to it would only ever fire when it was not
+   * needed. Guarded against every place a literal "n" is wanted instead.
+   */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'n' && event.key !== 'N') return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+
+      const target = event.target as HTMLElement | null
+      if (
+        target &&
+        (target.isContentEditable ||
+          /^(input|textarea|select)$/i.test(target.tagName))
+      ) {
+        return
+      }
+
+      event.preventDefault()
+      inputRef.current?.focus()
+    }
+
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const parsed = useMemo(
+    () => parseCapture(raw, projects, today, dismissed),
+    [raw, projects, today, dismissed],
+  )
 
   // Capturing inside a view inherits that view's context but never requires
   // it. A task added from Today that then vanishes from Today is how a list
-  // quietly stops being trusted.
+  // quietly stops being trusted. Anything typed outranks anything inherited.
+  const viewProjectId = view.kind === 'project' ? view.projectId : null
+  const viewDueDate = view.kind === 'today' ? today : null
+
   const effectiveProjectId =
-    projectId ?? (view.kind === 'project' ? view.projectId : null)
-  const effectiveDueDate = dueDate || (view.kind === 'today' ? todayISO() : null)
+    parsed.projectId ?? (parsed.newProjectName ? null : manualProjectId ?? viewProjectId)
+  // manualDate is '' when untouched, which is not nullish, so ?? would stop
+  // there and the Today default would never apply.
+  const effectiveDueDate = parsed.dueDate ?? (manualDate || viewDueDate)
+
+  /**
+   * A pasted list, resolved against the brief's rule that a #project on the
+   * first line applies to all of them — whether that line is a header standing
+   * on its own or the first task carrying the tag.
+   */
+  const pendingDrafts: Draft[] = useMemo(() => {
+    if (!pending) return []
+
+    let lines = pending
+    let sharedProjectId: string | null = null
+    let sharedNewProject: string | null = null
+
+    const first = parseCapture(lines[0], projects, today)
+    if (first.projectId || first.newProjectName) {
+      sharedProjectId = first.projectId
+      sharedNewProject = first.newProjectName
+      if (isProjectHeader(lines[0], projects)) lines = lines.slice(1)
+    }
+
+    return lines
+      .map((line) => {
+        const item = parseCapture(line, projects, today)
+        const hasOwnProject = Boolean(item.projectId || item.newProjectName)
+
+        return {
+          title: item.title.slice(0, 500),
+          project_id: hasOwnProject
+            ? item.projectId
+            : sharedProjectId ?? viewProjectId,
+          new_project_name: hasOwnProject ? item.newProjectName : sharedNewProject,
+          due_date: item.dueDate ?? viewDueDate,
+          priority: item.priority,
+        }
+      })
+      .filter((draft) => draft.title.length > 0)
+  }, [pending, projects, today, viewProjectId, viewDueDate])
 
   function trackStreak() {
     const now = Date.now()
@@ -111,31 +190,47 @@ export function Capture({
     }
   }
 
-  function submit() {
-    const trimmed = title.trim()
+  function clearAfterSave() {
+    setThunk(false)
+    requestAnimationFrame(() => setThunk(true))
+    // Clear what was typed, keep the attributes: five tasks for one project is
+    // common, picking it five times is not.
+    setRaw('')
+    setDismissed(new Set())
+    setNagIndex(0)
+  }
 
-    if (!trimmed) {
-      setNagIndex((i) => Math.min(i + 1, EMPTY_NAGS.length))
+  function submit() {
+    const title = parsed.title.trim()
+
+    if (!title) {
+      // Something was typed, but all of it was tags. Saying so beats the
+      // escalating nag, which would read as though the field were empty.
+      if (raw.trim()) onNudge({ text: copy.allTagsNoTitle })
+      else setNagIndex((i) => Math.min(i + 1, copy.emptyNags.length))
       return
     }
 
-    const key = trimmed.toLowerCase()
+    const key = title.toLowerCase()
 
     // Warn once about an exact duplicate, then get out of the way. The text
     // stays in the field either way, so nothing is ever lost.
-    if (warnedFor.current !== key && findDuplicate(openTasks, trimmed)) {
+    if (warnedFor.current !== key && findDuplicate(openTasks, title)) {
       warnedFor.current = key
-      onNudge({ text: 'you already said that.' })
+      onNudge({ text: copy.duplicate })
       return
     }
     warnedFor.current = null
 
-    onCreate({
-      title: trimmed.slice(0, 500),
-      project_id: effectiveProjectId,
-      due_date: effectiveDueDate,
-      priority: priority || null,
-    })
+    onCreate([
+      {
+        title: title.slice(0, 500),
+        project_id: effectiveProjectId,
+        new_project_name: parsed.newProjectName,
+        due_date: effectiveDueDate,
+        priority: parsed.priority,
+      },
+    ])
 
     // The task is still created — an easter egg that eats input is a bug.
     if (key === 'oof') {
@@ -147,22 +242,37 @@ export function Capture({
     }
 
     trackStreak()
+    clearAfterSave()
+  }
 
-    setThunk(false)
-    requestAnimationFrame(() => setThunk(true))
-
-    // Clear the title, keep the attributes: five tasks for one project is
-    // common, picking it five times is not.
-    setTitle('')
-    setNagIndex(0)
+  function confirmList() {
+    if (pendingDrafts.length === 0) {
+      setPending(null)
+      return
+    }
+    onCreate(pendingDrafts)
+    setPending(null)
+    clearAfterSave()
   }
 
   const placeholder =
     nagIndex > 0
-      ? EMPTY_NAGS[Math.min(nagIndex, EMPTY_NAGS.length) - 1]
+      ? copy.emptyNags[Math.min(nagIndex, copy.emptyNags.length) - 1]
       : prompts[promptIndex % prompts.length]
 
-  const anyAttrOpen = showDate || showProject || showPriority
+  const anyAttrOpen = showDate || showProject
+  const sharedProjectLabel =
+    pendingDrafts[0]?.new_project_name ??
+    projects.find((p) => p.id === pendingDrafts[0]?.project_id)?.name ??
+    null
+  const listSharesAProject =
+    sharedProjectLabel !== null &&
+    pendingDrafts.length > 1 &&
+    pendingDrafts.every(
+      (d) =>
+        d.project_id === pendingDrafts[0].project_id &&
+        d.new_project_name === pendingDrafts[0].new_project_name,
+    )
 
   return (
     <div className="capture">
@@ -172,31 +282,60 @@ export function Capture({
         onAnimationEnd={() => setThunk(false)}
       >
         <label className="sr-only" htmlFor="capture-input">
-          new task
+          {copy.srLabel}
         </label>
         <input
           id="capture-input"
           className="capture-input"
-          value={title}
+          ref={inputRef}
+          value={raw}
           autoFocus
           maxLength={500}
           placeholder={placeholder}
+          autoComplete="off"
+          spellCheck
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onChange={(e) => {
-            setTitle(e.target.value)
+            setRaw(e.target.value)
             if (nagIndex) setNagIndex(0)
+            // Emptying the field is a fresh start. Without this, dismissing a
+            // chip would go on suppressing that word in the next task too, and
+            // the chip that failed to appear would have no visible cause.
+            if (e.target.value === '') setDismissed(new Set())
+          }}
+          onPaste={(e) => {
+            const text = e.clipboardData.getData('text')
+            const lines = splitPastedList(text)
+            // One line is somebody pasting a title. Interrupting that with a
+            // confirmation would be worse than useless.
+            if (!lines) return
+            e.preventDefault()
+            setPending(lines)
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()
-              submit()
+              if (pending) confirmList()
+              else submit()
             }
-            if (e.key === 'Escape') setTitle('')
+            if (e.key === 'Escape') {
+              if (pending) setPending(null)
+              else e.currentTarget.blur()
+            }
           }}
         />
+
+        {!focused && !raw ? (
+          <kbd className="capture-kbd" aria-hidden="true">
+            {copy.shortcutHint}
+          </kbd>
+        ) : null}
 
         <span className="capture-tags">
           <button
             className="tag"
+            type="button"
             aria-pressed={showDate}
             onClick={() => setShowDate((v) => !v)}
           >
@@ -204,24 +343,77 @@ export function Capture({
           </button>
           <button
             className="tag"
+            type="button"
             aria-pressed={showProject}
             onClick={() => setShowProject((v) => !v)}
           >
             + project
           </button>
-          <button
-            className="tag"
-            aria-pressed={showPriority}
-            onClick={() => setShowPriority((v) => !v)}
-          >
-            + priority
-          </button>
         </span>
 
-        <button className="button" onClick={submit}>
-          add oof
+        <button className="button" type="button" onClick={submit}>
+          {copy.submit}
         </button>
       </div>
+
+      {/* What the parser took, before any of it is saved. */}
+      {parsed.tokens.length > 0 && !pending ? (
+        <div className="chips" role="group" aria-label="detected in what you typed">
+          {parsed.tokens.map((token) => (
+            <button
+              key={`${token.kind}-${token.start}`}
+              className="chip"
+              type="button"
+              data-kind={token.kind}
+              data-new={token.isNewProject || undefined}
+              title={copy.tagDismissHint}
+              onClick={() =>
+                setDismissed((prev) => {
+                  const next = new Set(prev)
+                  next.add(`${token.kind}:${token.text.trim().toLowerCase()}`)
+                  return next
+                })
+              }
+            >
+              {token.isNewProject ? copy.newProjectTag(token.label) : token.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {/* A pasted list, waiting on one confirm. */}
+      {pending ? (
+        <div className="list-preview">
+          <p className="list-preview-heading">
+            {copy.listHeading(pendingDrafts.length)}
+            {listSharesAProject ? (
+              <span className="list-preview-note">
+                {copy.listProjectNote(sharedProjectLabel!)}
+              </span>
+            ) : null}
+          </p>
+
+          <ol className="list-preview-items">
+            {pendingDrafts.map((draft, i) => (
+              <li key={i}>{draft.title}</li>
+            ))}
+          </ol>
+
+          <div className="list-preview-actions">
+            <button className="button" type="button" onClick={confirmList}>
+              {copy.listConfirm(pendingDrafts.length)}
+            </button>
+            <button
+              className="button"
+              type="button"
+              data-variant="ghost"
+              onClick={() => setPending(null)}
+            >
+              {copy.listCancel}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {anyAttrOpen ? (
         <div className="capture-attrs">
@@ -231,7 +423,7 @@ export function Capture({
               type="date"
               aria-label="Due date"
               value={effectiveDueDate ?? ''}
-              onChange={(e) => setDueDate(e.target.value)}
+              onChange={(e) => setManualDate(e.target.value)}
             />
           ) : null}
 
@@ -240,7 +432,7 @@ export function Capture({
               className="attr-control"
               aria-label="Project"
               value={effectiveProjectId ?? ''}
-              onChange={(e) => setProjectId(e.target.value || null)}
+              onChange={(e) => setManualProjectId(e.target.value || null)}
             >
               <option value="">no project</option>
               {projects.map((p) => (
@@ -251,30 +443,15 @@ export function Capture({
             </select>
           ) : null}
 
-          {showPriority ? (
-            <select
-              className="attr-control"
-              aria-label="Priority"
-              value={priority}
-              onChange={(e) => setPriority(e.target.value as Priority | '')}
-            >
-              <option value="">no priority</option>
-              <option value="high">high</option>
-              <option value="medium">medium</option>
-              <option value="low">low</option>
-            </select>
-          ) : null}
-
           <button
             className="button"
+            type="button"
             data-variant="ghost"
             onClick={() => {
               setShowDate(false)
               setShowProject(false)
-              setShowPriority(false)
-              setProjectId(null)
-              setDueDate('')
-              setPriority('')
+              setManualProjectId(null)
+              setManualDate('')
             }}
           >
             nevermind

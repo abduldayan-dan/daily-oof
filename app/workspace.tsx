@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { createClient } from '@/lib/supabase/client'
 import { nextColor } from '@/lib/colors'
+import { errors } from '@/lib/copy'
 import { todayISO } from '@/lib/dates'
 import {
   COMBO_TARGET,
@@ -24,7 +25,7 @@ import {
   type Theme,
 } from '@/lib/eggs'
 import { isManualView, openCounts, selectTasks } from '@/lib/sort'
-import type { Project, Task, View } from '@/lib/types'
+import type { Project, Task, TaskEventType, View } from '@/lib/types'
 
 import { Capture, type Draft, type Nudge } from './capture'
 import { Confetti } from './confetti'
@@ -295,65 +296,162 @@ export function Workspace({
     setView(next)
   }, [])
 
-  const createTask = useCallback(
-    async (draft: Draft) => {
-      const now = new Date().toISOString()
-      const tempId = `temp-${crypto.randomUUID()}`
+  /**
+   * The record behind the kill count and Wrapped.
+   *
+   * Fire and forget on purpose. The task is the thing that matters; a capture
+   * that failed because its audit line failed would be the wrong trade, and
+   * there is nothing useful to tell anyone about a missing event.
+   *
+   * Only 'created' is written here. Completions are counted from
+   * tasks.completed_at instead, because a task toggled done, undone and done
+   * again would log two of them and quietly inflate the count.
+   */
+  const logEvents = useCallback(
+    (entries: { task_id: string; type: TaskEventType }[]) => {
+      if (entries.length === 0) return
+      void supabase
+        .from('task_events')
+        .insert(entries.map((entry) => ({ ...entry, user_id: userId })))
+    },
+    [supabase, userId],
+  )
 
-      // New tasks land at the top, which is where they already appeared before
-      // ordering was stored.
-      const positions = tasks
+  /**
+   * Takes an array because pasting a list is one confirm for many tasks, and
+   * because a #project shared by five of them must be created once rather
+   * than five times.
+   */
+  const createTasks = useCallback(
+    async (drafts: Draft[]) => {
+      if (drafts.length === 0) return
+
+      const now = new Date().toISOString()
+
+      // New tasks land at the top, in the order they were written, which for a
+      // pasted list means the first line stays first.
+      const known = tasks
         .map((t) => t.position)
         .filter((n): n is number => n != null)
-      const topPosition = positions.length
-        ? Math.min(...positions) - POSITION_STEP
-        : POSITION_STEP
+      const top = known.length
+        ? Math.min(...known)
+        : POSITION_STEP * (drafts.length + 1)
+      const positionAt = (index: number) =>
+        top - POSITION_STEP * (drafts.length - index)
 
-      // Show it immediately. A capture that waits on the network does not feel
-      // like two seconds even when it is.
-      const optimistic: Task = {
-        id: tempId,
-        user_id: userId,
-        project_id: draft.project_id,
-        title: draft.title,
-        notes: null,
-        due_date: draft.due_date,
-        priority: draft.priority,
-        completed_at: null,
-        created_at: now,
-        updated_at: now,
-        position: topPosition,
-      }
-      setTasks((prev) => [optimistic, ...prev])
-      setEnteringId(tempId)
+      // Show them immediately. A capture that waits on the network does not
+      // feel like two seconds even when it is — so the rows go in before the
+      // project round trip below, not after it.
+      const temps = drafts.map((draft, index) => {
+        const optimistic: Task = {
+          id: `temp-${crypto.randomUUID()}`,
+          user_id: userId,
+          project_id: draft.project_id,
+          title: draft.title,
+          notes: null,
+          due_date: draft.due_date,
+          priority: draft.priority || null,
+          completed_at: null,
+          created_at: now,
+          updated_at: now,
+          last_touched_at: now,
+          buried_at: null,
+          handed_off_to: null,
+          handed_off_note: null,
+          handed_off_at: null,
+          position: positionAt(index),
+        }
+        return optimistic
+      })
+
+      setTasks((prev) => [...temps, ...prev])
+      if (temps.length === 1) setEnteringId(temps[0].id)
       setClearedView(null)
+
+      // A #project nobody has made yet. One insert per distinct name, however
+      // many of the drafts asked for it.
+      const wanted = [
+        ...new Set(
+          drafts
+            .map((d) => d.new_project_name)
+            .filter((name): name is string => Boolean(name)),
+        ),
+      ]
+
+      const madeProjects = new Map<string, string>()
+      if (wanted.length > 0) {
+        const usedColors = projects.map((p) => p.color)
+        const fresh: Project[] = []
+
+        for (const name of wanted) {
+          const color = nextColor(usedColors)
+          const { data, error } = await supabase
+            .from('projects')
+            .insert({ user_id: userId, name, color })
+            .select()
+            .single()
+
+          if (error) {
+            // Say so, but carry on and save the tasks without it. Losing the
+            // typing because a project could not be made is the worse failure.
+            setError(errors.createProject(name, error.message))
+            continue
+          }
+
+          const project = data as Project
+          madeProjects.set(name, project.id)
+          fresh.push(project)
+          usedColors.push(color)
+        }
+
+        if (fresh.length > 0) {
+          setProjects((prev) => [...prev, ...fresh])
+          setEnteringProjectId(fresh[0].id)
+        }
+      }
+
+      const resolvedProjectId = (draft: Draft) =>
+        draft.new_project_name
+          ? madeProjects.get(draft.new_project_name) ?? null
+          : draft.project_id
 
       const { data, error } = await supabase
         .from('tasks')
-        .insert({
-          user_id: userId,
-          title: draft.title,
-          project_id: draft.project_id,
-          due_date: draft.due_date,
-          priority: draft.priority,
-          position: topPosition,
-        })
+        .insert(
+          drafts.map((draft, index) => ({
+            user_id: userId,
+            title: draft.title,
+            project_id: resolvedProjectId(draft),
+            due_date: draft.due_date,
+            priority: draft.priority || null,
+            position: positionAt(index),
+          })),
+        )
         .select()
-        .single()
+
+      const tempIds = new Set(temps.map((t) => t.id))
 
       if (error) {
-        setTasks((prev) => prev.filter((t) => t.id !== tempId))
+        setTasks((prev) => prev.filter((t) => !tempIds.has(t.id)))
         setEnteringId(null)
-        setError(`Could not save "${draft.title}" — ${error.message}`)
+        setError(
+          drafts.length === 1
+            ? errors.saveTask(drafts[0].title, error.message)
+            : errors.saveTasks(error.message),
+        )
         return
       }
 
-      // Swapping the temp id for the real one remounts the row. Clearing this
-      // first stops the drop-in animation replaying on the replacement.
+      const saved = (data as Task[]) ?? []
+
+      // Swapping the temp ids for the real ones remounts the rows. Clearing
+      // this first stops the drop-in animation replaying on the replacements.
       setEnteringId(null)
-      setTasks((prev) => prev.map((t) => (t.id === tempId ? (data as Task) : t)))
+      setTasks((prev) => [...saved, ...prev.filter((t) => !tempIds.has(t.id))])
+
+      logEvents(saved.map((task) => ({ task_id: task.id, type: 'created' as const })))
     },
-    [supabase, userId, tasks],
+    [supabase, userId, tasks, projects, logEvents],
   )
 
   const toggleTask = useCallback(
@@ -717,7 +815,7 @@ export function Workspace({
               view={view}
               openTasks={tasks}
               resetSignal={resetCapture}
-              onCreate={createTask}
+              onCreate={createTasks}
               onNudge={showNudge}
               onCelebrate={celebrate}
             />

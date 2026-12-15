@@ -47,9 +47,8 @@
      artboards. Kept so the features still read, in hues restrained enough not
      to compete with green. Replace them when those states are designed. */
   --warn: #b4503f;
-  --priority-high: #b4503f;
-  --priority-medium: #9a7430;
-  --priority-low: var(--muted);
+  /* Priority is one flag now, not three levels — see lib/types.ts. */
+  --priority: #b4503f;
 
   /* Project dots carry the colour each project was given. The spec draws a
      green dot, but the palette and its picker predate it and were kept
@@ -124,8 +123,7 @@
     --glass-solid: #141615;
 
     --warn: #e0806f;
-    --priority-high: #e0806f;
-    --priority-medium: #d2a957;
+    --priority: #e0806f;
   }
 }
 
@@ -154,8 +152,7 @@
   --glass-solid: #141615;
 
   --warn: #e0806f;
-  --priority-high: #e0806f;
-  --priority-medium: #d2a957;
+  --priority: #e0806f;
 }
 
 /* --- Reset ---------------------------------------------------------------- */
@@ -678,6 +675,111 @@ button {
   border-color: var(--selected-border);
 }
 
+/* --- What the parser took ------------------------------------------------- */
+/* Chips report, they do not ask. They appear under the bar as you type and
+   say what will be saved; clicking one puts its words back in the title. That
+   is the whole confirmation step, including for a project being created. */
+
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: var(--sp-2);
+}
+
+.chip {
+  font-size: 12px;
+  line-height: 1;
+  color: var(--green-text);
+  background: var(--selected-bg);
+  border: 1px solid var(--selected-border);
+  border-radius: var(--r-tag);
+  padding: 5px 9px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity var(--tick-ms) var(--ease-out);
+}
+
+.chip:hover {
+  /* Fading on hover is the hint that clicking removes it. */
+  opacity: 0.55;
+}
+
+.chip[data-kind='priority'] {
+  color: var(--priority);
+  background: none;
+  border-color: var(--priority);
+}
+
+/* A project that does not exist yet: dashed, because nothing has been made. */
+.chip[data-new='true'] {
+  border-style: dashed;
+}
+
+/* --- Press n -------------------------------------------------------------- */
+/* Only while the field is idle and empty, so it teaches the shortcut and then
+   gets out of the way. */
+
+.capture-kbd {
+  flex-shrink: 0;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--placeholder);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+/* --- A pasted list, waiting on one confirm -------------------------------- */
+
+.list-preview {
+  margin-top: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-field);
+  background: var(--field);
+}
+
+.list-preview-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  font-size: 15px;
+  color: var(--text);
+  margin: 0 0 var(--sp-3);
+}
+
+.list-preview-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.list-preview-items {
+  margin: 0 0 var(--sp-4);
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--text);
+  /* Long pastes stay a preview rather than pushing the list off the screen. */
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.list-preview-items li::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.list-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
 /* ==========================================================================
    Task sections and rows
    ========================================================================== */
@@ -736,7 +838,8 @@ button {
 }
 
 /* Priority is not drawn in the artboards. Kept as a restrained left edge, in
-   a gutter every row reserves so the column never jags. */
+   a gutter every row reserves so the column never jags. One flag, so one
+   colour: the three-level version is gone, set only by a bare "!" in capture. */
 .task-row[data-priority]::before {
   content: '';
   position: absolute;
@@ -746,11 +849,8 @@ button {
   width: 3px;
   height: 18px;
   border-radius: 2px;
+  background: var(--priority);
 }
-
-.task-row[data-priority='high']::before   { background: var(--priority-high); }
-.task-row[data-priority='medium']::before { background: var(--priority-medium); }
-.task-row[data-priority='low']::before    { background: var(--priority-low); }
 
 /* 16px box, 32x44 hit area — the spec's minimum. */
 .task-checkbox {
@@ -1270,7 +1370,7 @@ input.task-title:focus {
   100% { opacity: 0; transform: translateX(46px); }
 }
 
-.task-row[data-completing='true'][data-priority='high'] {
+.task-row[data-completing='true'][data-priority] {
   animation: task-complete-loud 420ms var(--ease-out) forwards;
 }
 

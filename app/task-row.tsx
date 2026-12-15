@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { normaliseColor } from '@/lib/colors'
 import { formatCompleted, formatDue, isOverdue } from '@/lib/dates'
 import { STALE_DAYS, ageInDays } from '@/lib/eggs'
-import type { Priority, Project, Task } from '@/lib/types'
+import type { Project, Task } from '@/lib/types'
 
 /** Keep in step with the save-flash animation in globals.css. */
 const SAVE_FLASH_MS = 900
@@ -104,7 +104,7 @@ export function TaskRow({
         registerRow(task.id, el)
       }}
       className="task-row"
-      data-priority={task.priority ?? undefined}
+      data-priority={task.priority || undefined}
       data-done={done}
       data-completing={completing}
       data-entering={entering}
@@ -311,20 +311,6 @@ export function TaskRow({
               value={task.due_date ?? ''}
               onChange={(e) => onUpdate({ due_date: e.target.value || null })}
             />
-
-            <select
-              className="attr-control"
-              aria-label="Priority"
-              value={task.priority ?? ''}
-              onChange={(e) =>
-                onUpdate({ priority: (e.target.value || null) as Priority | null })
-              }
-            >
-              <option value="">no priority</option>
-              <option value="high">high</option>
-              <option value="medium">medium</option>
-              <option value="low">low</option>
-            </select>
           </div>
         </div>
       ) : null}
