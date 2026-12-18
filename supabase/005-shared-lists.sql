@@ -32,6 +32,15 @@
 -- 1. Tables
 -- ---------------------------------------------------------------------------
 
+-- All of it or none of it.
+--
+-- DDL is transactional in Postgres, so wrapping the whole migration means a
+-- mistake anywhere leaves the database exactly as it was, rather than half
+-- migrated with some tables created, some policies replaced, and no way to
+-- tell which. If the editor has already opened a transaction this prints a
+-- harmless warning about one being in progress; ignore it.
+begin;
+
 -- A personal sidebar folder. Each person files shared lists their own way, so
 -- this is deliberately NOT on the project: Dan's "Interiors Source" grouping
 -- is invisible to Areej, who may file the same list somewhere else entirely.
@@ -670,3 +679,9 @@ $$;
 drop trigger if exists projects_owner_membership on public.projects;
 create trigger projects_owner_membership after insert on public.projects
   for each row execute function public.add_owner_membership();
+
+commit;
+
+-- Now run 006-security-tests.sql. It creates three users, asserts the brief's
+-- six security checks, prints a table and rolls the whole lot back. Every row
+-- should say PASS.
