@@ -5,7 +5,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { capture as copy } from '@/lib/copy'
 import { todayISO } from '@/lib/dates'
 import { STREAK_TARGET, STREAK_WINDOW_MS, findDuplicate } from '@/lib/eggs'
-import { isProjectHeader, parseCapture, splitPastedList } from '@/lib/parse'
+import {
+  isProjectHeader,
+  parseCapture,
+  splitPastedList,
+  type Assignable,
+} from '@/lib/parse'
 import type { Project, Task, View } from '@/lib/types'
 
 export type Draft = {
@@ -15,6 +20,8 @@ export type Draft = {
   new_project_name: string | null
   due_date: string | null
   priority: boolean
+  /** Who it is for, from @name. Null unless it lands in a shared list. */
+  assignee_id: string | null
 }
 
 export type Nudge = {
@@ -49,6 +56,7 @@ export function Capture({
   projects,
   view,
   openTasks,
+  assignable,
   resetSignal,
   onCreate,
   onNudge,
@@ -57,6 +65,8 @@ export function Capture({
   projects: Project[]
   view: View
   openTasks: Task[]
+  /** Everyone a task can be handed to, per list. Drives @name. */
+  assignable: readonly Assignable[]
   resetSignal: number
   /** An array because pasting a list is one confirm for many tasks. */
   onCreate: (drafts: Draft[]) => void
@@ -130,15 +140,28 @@ export function Capture({
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Declared before `parsed` because the parse needs to know which list the
+  // task lands in before it can resolve a name against that list's members.
+  const inheritedProjectId =
+    view.kind === 'project' ? view.projectId : null
+
   const parsed = useMemo(
-    () => parseCapture(raw, projects, today, dismissed),
-    [raw, projects, today, dismissed],
+    () =>
+      parseCapture(
+        raw,
+        projects,
+        today,
+        dismissed,
+        assignable,
+        manualProjectId ?? inheritedProjectId,
+      ),
+    [raw, projects, today, dismissed, assignable, manualProjectId, inheritedProjectId],
   )
 
   // Capturing inside a view inherits that view's context but never requires
   // it. A task added from Today that then vanishes from Today is how a list
   // quietly stops being trusted. Anything typed outranks anything inherited.
-  const viewProjectId = view.kind === 'project' ? view.projectId : null
+  const viewProjectId = inheritedProjectId
   const viewDueDate = view.kind === 'today' ? today : null
 
   const effectiveProjectId =
@@ -146,6 +169,8 @@ export function Capture({
   // manualDate is '' when untouched, which is not nullish, so ?? would stop
   // there and the Today default would never apply.
   const effectiveDueDate = parsed.dueDate ?? (manualDate || viewDueDate)
+
+
 
   /**
    * A pasted list, resolved against the brief's rule that a #project on the
@@ -168,7 +193,14 @@ export function Capture({
 
     return lines
       .map((line) => {
-        const item = parseCapture(line, projects, today)
+        const item = parseCapture(
+          line,
+          projects,
+          today,
+          undefined,
+          assignable,
+          viewProjectId,
+        )
         const hasOwnProject = Boolean(item.projectId || item.newProjectName)
 
         return {
@@ -179,10 +211,11 @@ export function Capture({
           new_project_name: hasOwnProject ? item.newProjectName : sharedNewProject,
           due_date: item.dueDate ?? viewDueDate,
           priority: item.priority,
+          assignee_id: item.assigneeId,
         }
       })
       .filter((draft) => draft.title.length > 0)
-  }, [pending, projects, today, viewProjectId, viewDueDate])
+  }, [pending, projects, today, viewProjectId, viewDueDate, assignable])
 
   function trackStreak() {
     const now = Date.now()
@@ -236,6 +269,7 @@ export function Capture({
         new_project_name: parsed.newProjectName,
         due_date: effectiveDueDate,
         priority: parsed.priority,
+        assignee_id: parsed.assigneeId,
       },
     ])
 

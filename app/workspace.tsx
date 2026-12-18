@@ -11,6 +11,7 @@ import {
   graveyard as graveyardCopy,
   nav,
   reactions,
+  shared as sharedCopy,
   rot as rotCopy,
   sweep as sweepCopy,
   views as viewsCopy,
@@ -38,11 +39,28 @@ import {
   type Theme,
 } from '@/lib/eggs'
 import { rotOf } from '@/lib/rot'
-import { isManualView, openCounts, selectBuried, selectTasks } from '@/lib/sort'
+import {
+  isManualView,
+  openCounts,
+  reachesPersonalViews,
+  reachesSweep,
+  selectBuried,
+  selectTasks,
+  type Scope,
+} from '@/lib/sort'
 import { playKill } from '@/lib/sound'
-import type { Project, Task, TaskEventType, View } from '@/lib/types'
+import type {
+  Project,
+  ProjectGroup,
+  ProjectMember,
+  Task,
+  TaskEventType,
+  TaskNote,
+  View,
+} from '@/lib/types'
 
 import { Capture, type Draft, type Nudge } from './capture'
+import { Invitation } from './invitation'
 import { Confetti } from './confetti'
 import { DoneSearch } from './done-search'
 import { DoneSummary } from './done-summary'
@@ -112,22 +130,34 @@ function viewKey(view: View) {
 export function Workspace({
   initialTasks,
   initialProjects,
+  initialMembers,
+  initialGroups,
+  initialNotes,
   initialToday,
   email,
   userId,
+  allowedDomains,
 }: {
   initialTasks: Task[]
   initialProjects: Project[]
+  initialMembers: ProjectMember[]
+  initialGroups: ProjectGroup[]
+  initialNotes: TaskNote[]
   /** The server's idea of today, so rot renders identically on both sides. */
   initialToday: string
   email: string
   userId: string
+  /** Domains that can actually sign in. Empty means no restriction. */
+  allowedDomains: string[]
 }) {
   const supabase = useMemo(() => createClient(), [])
   const todayIso = useToday(initialToday)
 
   const [tasks, setTasks] = useState<Task[]>(initialTasks)
   const [projects, setProjects] = useState<Project[]>(initialProjects)
+  const [members, setMembers] = useState<ProjectMember[]>(initialMembers)
+  const [groups, setGroups] = useState<ProjectGroup[]>(initialGroups)
+  const [notes, setNotes] = useState<TaskNote[]>(initialNotes)
   const [view, setView] = useState<View>({ kind: 'all' })
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [completing, setCompleting] = useState<Set<string>>(new Set())
@@ -350,8 +380,185 @@ export function Workspace({
     if (claimRotExplainer()) setRotExplainer(true)
   }, [tasks, todayIso])
 
+  // --- shared lists --------------------------------------------------------
+
+  const activeMembers = useMemo(
+    () => members.filter((m) => m.status === 'active' && m.user_id),
+    [members],
+  )
+
+  /**
+   * Who is looking, and which lists are shared with anybody.
+   *
+   * A project counts as shared the moment a second person is active on it, not
+   * when it is created: a list of one is simply a project, and nothing about
+   * it should behave differently until somebody else is in it.
+   */
+  const scope = useMemo<Scope>(() => {
+    const perProject = new Map<string, number>()
+    const owned = new Set<string>()
+    for (const m of activeMembers) {
+      perProject.set(m.project_id, (perProject.get(m.project_id) ?? 0) + 1)
+      if (m.user_id === userId && m.role === 'owner') owned.add(m.project_id)
+    }
+    const sharedProjectIds = new Set<string>()
+    for (const [projectId, count] of perProject) {
+      if (count > 1) sharedProjectIds.add(projectId)
+    }
+    return { userId, sharedProjectIds, ownedProjectIds: owned }
+  }, [activeMembers, userId])
+
+  /** Display names, keyed by user id. Email local part, which is what @ takes. */
+  const people = useMemo(() => {
+    const map = new Map<string, { handle: string; label: string; initials: string }>()
+    for (const m of activeMembers) {
+      if (!m.user_id || map.has(m.user_id)) continue
+      const handle = m.invited_email.split('@')[0].toLowerCase()
+      // "abdul.dayan" reads as "abdul dayan" — the dot is an address, not a name.
+      const label = handle.replace(/[._-]+/g, ' ')
+      const initials = label
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? '')
+        .join('')
+      map.set(m.user_id, { handle, label, initials })
+    }
+    return map
+  }, [activeMembers])
+
+  /** Everyone a task could be handed to, per list. Active members only. */
+  const assignable = useMemo(
+    () =>
+      activeMembers.map((m) => ({
+        userId: m.user_id as string,
+        handle: people.get(m.user_id as string)?.handle ?? '',
+        label: people.get(m.user_id as string)?.label ?? '',
+        projectId: m.project_id,
+        isSelf: m.user_id === userId,
+      })),
+    [activeMembers, people, userId],
+  )
+
+  /** Which of your own folders a list is filed in. Yours, nobody else's. */
+  const groupOf = useCallback(
+    (projectId: string) =>
+      members.find((m) => m.project_id === projectId && m.user_id === userId)
+        ?.group_id ?? null,
+    [members, userId],
+  )
+
+  /** Active members of a list, for the assignee picker on a row. */
+  const membersOf = useCallback(
+    (projectId: string | null) =>
+      projectId
+        ? activeMembers
+            .filter((m) => m.project_id === projectId)
+            .map((m) => ({
+              userId: m.user_id as string,
+              label: people.get(m.user_id as string)?.label ?? m.invited_email,
+            }))
+        : [],
+    [activeMembers, people],
+  )
+
+  /**
+   * May you change this task's words, date or burial?
+   *
+   * Mirrors the trigger in 005 rather than guessing: your own, or anything in
+   * a list you own. A member looking at somebody else's task can still tick it
+   * done and still say something in the thread — this gates editing alone. The
+   * database refuses either way; this is so the UI does not offer a control
+   * that would fail.
+   */
+  const canEdit = useCallback(
+    (task: Task) => {
+      if (task.created_by === userId || task.user_id === userId) return true
+      return Boolean(task.project_id && scope.ownedProjectIds.has(task.project_id))
+    },
+    [userId, scope],
+  )
+
+  const notesByTask = useMemo(() => {
+    const map = new Map<string, TaskNote[]>()
+    for (const note of notes) {
+      const list = map.get(note.task_id)
+      if (list) list.push(note)
+      else map.set(note.task_id, [note])
+    }
+    return map
+  }, [notes])
+
+  const notesOf = useCallback(
+    (taskId: string) => notesByTask.get(taskId) ?? [],
+    [notesByTask],
+  )
+
+
+  /**
+   * Re-read everything from the database.
+   *
+   * The brief asks for no realtime sync: a refresh on load and when the window
+   * comes back is enough, and it is also the only option that stays inside the
+   * free tier, since realtime channels are the thing that gets metered.
+   *
+   * This replaces state rather than merging, so anything someone else changed
+   * wins. That is right for a shared list: the database is the truth, and the
+   * optimistic copy held here was only ever a guess about what it would say.
+   */
+  const refresh = useCallback(async () => {
+    // Signed out, or the session lapsed while the tab was in the background.
+    // Every query below would come back empty and perfectly valid, and the
+    // screen would quietly empty itself — which reads as having lost your
+    // work rather than as having been logged out.
+    const { data: claims } = await supabase.auth.getClaims()
+    if (!claims?.claims) return
+
+    const [t, p, m, g, n] = await Promise.all([
+      supabase
+        .from('tasks')
+        .select('*')
+        .order('position', { ascending: true, nullsFirst: false })
+        .order('created_at', { ascending: false }),
+      supabase.from('projects').select('*').eq('archived', false)
+        .order('created_at', { ascending: true }),
+      supabase.from('project_members').select('*')
+        .order('created_at', { ascending: true }),
+      supabase.from('project_groups').select('*')
+        .order('position', { ascending: true, nullsFirst: false })
+        .order('created_at', { ascending: true }),
+      supabase.from('task_notes').select('*')
+        .order('created_at', { ascending: true }),
+    ])
+    // All of it or none of it. A half-applied refresh would pair a fresh task
+    // list with a stale membership list, and the scope derived from the two
+    // decides what you are allowed to see — so getting it half right is worse
+    // than not refreshing at all.
+    if (t.error || p.error || m.error || g.error || n.error) return
+
+    setTasks((t.data ?? []) as Task[])
+    setProjects((p.data ?? []) as Project[])
+    setMembers((m.data ?? []) as ProjectMember[])
+    setGroups((g.data ?? []) as ProjectGroup[])
+    setNotes((n.data ?? []) as TaskNote[])
+  }, [supabase])
+
+  useEffect(() => {
+    // Only when the tab is actually shown again. A blur alone means they
+    // clicked something else on the same screen, which is not worth a refetch.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh()
+    }
+    window.addEventListener('focus', onVisible)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('focus', onVisible)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [refresh])
+
   const visible = useMemo(() => {
-    const selected = selectTasks(tasks, view)
+    const selected = selectTasks(tasks, view, scope)
     const q = query.trim().toLowerCase()
     if (view.kind !== 'done' || !q) return selected
 
@@ -362,15 +569,17 @@ export function Workspace({
         task.title.toLowerCase().includes(q) ||
         (task.notes ?? '').toLowerCase().includes(q),
     )
-  }, [tasks, view, query])
+  }, [tasks, view, query, scope])
 
   const counts = useMemo(() => {
-    const base = openCounts(tasks)
+    const base = openCounts(tasks, scope)
     return {
       ...base,
-      done: tasks.filter((t) => t.completed_at && !t.buried_at).length,
+      done: tasks.filter(
+        (t) => t.completed_at && !t.buried_at && reachesPersonalViews(t, scope),
+      ).length,
     }
-  }, [tasks])
+  }, [tasks, scope])
 
   /** The kill count. Counted from completed_at, the same source as Wrapped. */
   const killsThisWeek = useMemo(() => {
@@ -380,17 +589,26 @@ export function Workspace({
     ).length
   }, [tasks, todayIso])
 
-  const buried = useMemo(() => selectBuried(tasks), [tasks])
+  const buried = useMemo(() => selectBuried(tasks, scope), [tasks, scope])
 
   const project =
     view.kind === 'project'
       ? (projects.find((p) => p.id === view.projectId) ?? null)
       : null
 
+  /**
+   * Opening a shared list is what marks it read.
+   *
+   * Through a ref because selectView is declared before markListSeen and is
+   * passed to the sidebar, which must not get a new function on every render.
+   */
+  const seenRef = useRef<(projectId: string) => void>(() => {})
+
   const selectView = useCallback((next: View) => {
     setClearedView(null)
     setQuery('')
     setView(next)
+    if (next.kind === 'project') seenRef.current(next.projectId)
   }, [])
 
   /**
@@ -451,6 +669,10 @@ export function Workspace({
           notes: null,
           due_date: draft.due_date,
           priority: draft.priority || null,
+          // Who wrote it. The database fills this in too, by trigger, so the
+          // optimistic row agrees with what comes back.
+          created_by: userId,
+          assignee_id: draft.assignee_id,
           completed_at: null,
           created_at: now,
           updated_at: now,
@@ -575,14 +797,14 @@ export function Workspace({
           t.id === task.id ? { ...t, completed_at: completedAt } : t,
         )
         // Was this the one that emptied the view? Decide before the row leaves.
-        if (selectTasks(after, view).length === 0) {
+        if (selectTasks(after, view, scope).length === 0) {
           setClearedView(viewKey(view))
         }
 
         // Emptying the entire list is the rarest thing that happens here, and
         // until now it got exactly the same treatment as clearing three tasks
         // in Today.
-        if (selectTasks(after, { kind: 'all' }).length === 0) {
+        if (selectTasks(after, { kind: 'all' }, scope).length === 0) {
           celebrate({
             kicker: reactions.allClearKicker,
             title: reactions.allClear,
@@ -662,7 +884,7 @@ export function Workspace({
         setError(`Could not update that task — ${error.message}`)
       }
     },
-    [supabase, tasks, view, muted, showNudge, celebrate],
+    [supabase, tasks, view, scope, muted, showNudge, celebrate],
   )
 
   /** Resolves true when the write landed, so the row can confirm it visibly. */
@@ -1043,6 +1265,415 @@ export function Workspace({
     [supabase, tasks, showNudge, view],
   )
 
+  /**
+   * The next invitation to show, if any.
+   *
+   * Oldest first, one at a time: being added to three lists at once should
+   * feel like three cards arriving, not a stack to clear. The owner is
+   * excluded here as well as by the timestamp the trigger sets, because the
+   * one thing this must never do is invite somebody to their own list.
+   */
+  const pendingInvitation = useMemo(() => {
+    const mine = members
+      .filter(
+        (m) =>
+          m.user_id === userId &&
+          m.status === 'active' &&
+          m.role === 'member' &&
+          m.welcomed_at == null,
+      )
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+
+    for (const membership of mine) {
+      const project = projects.find((p) => p.id === membership.project_id)
+      if (!project) continue
+      const owner = activeMembers.find(
+        (m) => m.project_id === membership.project_id && m.role === 'owner',
+      )
+      return {
+        projectId: project.id,
+        listName: project.name,
+        ownerName: owner?.user_id
+          ? (people.get(owner.user_id)?.label ?? sharedCopy.assignUnknown)
+          : sharedCopy.assignUnknown,
+      }
+    }
+    return null
+  }, [members, projects, activeMembers, people, userId])
+
+  /**
+   * Record that the invitation has been seen.
+   *
+   * Written through a function for the same reason as the rest of the
+   * membership row, and optimistically here so the card leaves on the click
+   * rather than after a round trip. If the write fails the card would return
+   * on the next load, which is the harmless direction for this to fail in.
+   */
+  const markWelcomed = useCallback(
+    async (projectId: string) => {
+      const stamp = new Date().toISOString()
+      setMembers((all) =>
+        all.map((m) =>
+          m.project_id === projectId && m.user_id === userId
+            ? { ...m, welcomed_at: stamp }
+            : m,
+        ),
+      )
+      await supabase.rpc('mark_list_welcomed', { p_project: projectId })
+    },
+    [supabase, userId],
+  )
+
+  /**
+   * Mark a shared list read.
+   *
+   * Called when you open one, which is what makes the activity dot go out.
+   * Only for lists somebody else is on: a project of your own has nothing to
+   * have missed.
+   */
+  const markListSeen = useCallback(
+    async (projectId: string) => {
+      if (!scope.sharedProjectIds.has(projectId)) return
+      const stamp = new Date().toISOString()
+      setMembers((all) =>
+        all.map((m) =>
+          m.project_id === projectId && m.user_id === userId
+            ? { ...m, last_seen_at: stamp }
+            : m,
+        ),
+      )
+      await supabase.rpc('mark_list_seen', { p_project: projectId })
+    },
+    [supabase, userId, scope],
+  )
+
+  /**
+   * Which shared lists have something new in them.
+   *
+   * "New" means somebody else did it: your own writes are not news to you, and
+   * a dot that lit up because of your own last task would teach people to
+   * ignore it. Measured against last_seen_at on your own membership.
+   */
+  useEffect(() => {
+    seenRef.current = (projectId: string) => void markListSeen(projectId)
+  }, [markListSeen])
+
+  /**
+   * Which shared lists have something new in them.
+   *
+   * "New" has to mean somebody else did it. A dot that lights up because of
+   * your own last edit teaches people to ignore dots, which is worse than not
+   * having one.
+   *
+   * That rules out last_touched_at, which looked like the obvious signal and
+   * is not: every edit bumps it, your own included, and the note trigger bumps
+   * it again, so it would light on your own typing and double-count threads.
+   *
+   * What is left is what the schema can actually attribute. A task carries
+   * created_by and a note carries author_id, so both are exact. A completion
+   * carries only completed_at — the schema has never recorded who ticked a
+   * box — so it is approximated by excluding the tasks you are most likely to
+   * have ticked yourself: the ones you wrote or were given. The cost is a
+   * missed dot when somebody finishes a task of yours, which is the right way
+   * round to be wrong.
+   */
+  const unseenProjectIds = useMemo(() => {
+    const unseen = new Set<string>()
+    for (const projectId of scope.sharedProjectIds) {
+      const mine = members.find(
+        (m) => m.project_id === projectId && m.user_id === userId,
+      )
+      if (!mine) continue
+      const since = mine.last_seen_at
+      const after = (stamp: string | null) =>
+        Boolean(stamp) && (!since || (stamp as string) > since)
+
+      const somethingNew = 
+        tasks.some((task) => {
+          if (task.project_id !== projectId) return false
+          // Somebody else put it here.
+          if (task.created_by !== userId && after(task.created_at)) return true
+          // Somebody finished something that was not yours to finish.
+          return (
+            task.created_by !== userId &&
+            task.assignee_id !== userId &&
+            after(task.completed_at)
+          )
+        }) ||
+        notes.some(
+          (note) =>
+            note.author_id !== userId &&
+            after(note.created_at) &&
+            tasks.some(
+              (t) => t.id === note.task_id && t.project_id === projectId,
+            ),
+        )
+
+      if (somethingNew) unseen.add(projectId)
+    }
+    return unseen
+  }, [scope, members, tasks, notes, userId])
+
+  // --- membership ----------------------------------------------------------
+
+  /**
+   * Invite somebody by email.
+   *
+   * No email is sent — the brief rules out a sending service, and keeping to
+   * the free tier is the reason. Dan tells them himself; the row sits pending
+   * until they next open Oof, where claim_invites turns it into a membership.
+   *
+   * The domain is checked here because an invite to an address that cannot
+   * pass the sign-in gate would never activate, and would look to Dan exactly
+   * like one that simply had not been accepted yet.
+   */
+  const inviteMember = useCallback(
+    async (projectId: string, rawEmail: string) => {
+      const address = rawEmail.trim().toLowerCase()
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+        setError(sharedCopy.inviteBadEmail)
+        return false
+      }
+      if (address === email.toLowerCase()) {
+        setError(sharedCopy.inviteSelf)
+        return false
+      }
+      const domain = address.split('@').pop() ?? ''
+      const permitted =
+        allowedDomains.length === 0 ||
+        allowedDomains.some((d) => domain === d || domain.endsWith(`.${d}`))
+      if (!permitted) {
+        setError(sharedCopy.inviteNotArbisoft)
+        return false
+      }
+      if (
+        members.some(
+          (m) =>
+            m.project_id === projectId &&
+            m.invited_email.toLowerCase() === address,
+        )
+      ) {
+        setError(sharedCopy.inviteAlready)
+        return false
+      }
+
+      const { data, error: failed } = await supabase
+        .from('project_members')
+        .insert({
+          project_id: projectId,
+          invited_email: address,
+          role: 'member',
+          status: 'pending',
+        })
+        .select()
+        .single()
+
+      if (failed) {
+        setError(`${sharedCopy.inviteFailed} - ${failed.message}`)
+        return false
+      }
+      setMembers((all) => [...all, data as ProjectMember])
+      return true
+    },
+    [supabase, members, email, allowedDomains],
+  )
+
+  /**
+   * Remove somebody. Their access ends immediately, because it was never
+   * cached anywhere — the policies read the membership row that just went.
+   *
+   * Their tasks stay and come loose from them, which the database does by
+   * trigger rather than this function, so it holds for a direct API call too
+   * and can never half-happen.
+   */
+  const removeMember = useCallback(
+    async (memberId: string) => {
+      const previous = members
+      const row = members.find((m) => m.id === memberId)
+      setMembers((all) => all.filter((m) => m.id !== memberId))
+      if (row?.user_id) {
+        setTasks((all) =>
+          all.map((t) =>
+            t.project_id === row.project_id && t.assignee_id === row.user_id
+              ? { ...t, assignee_id: null }
+              : t,
+          ),
+        )
+      }
+
+      const { error: failed } = await supabase
+        .from('project_members')
+        .delete()
+        .eq('id', memberId)
+
+      if (failed) {
+        setMembers(previous)
+        setError(failed.message)
+        void refresh()
+      }
+    },
+    [supabase, members, refresh],
+  )
+
+  /** Hand a task to somebody on its list, or take the name off it. */
+  const assignTask = useCallback(
+    async (taskId: string, assigneeId: string | null) => {
+      const previous = tasks
+      setTasks((all) =>
+        all.map((t) => (t.id === taskId ? { ...t, assignee_id: assigneeId } : t)),
+      )
+
+      const { error: failed } = await supabase
+        .from('tasks')
+        .update({ assignee_id: assigneeId })
+        .eq('id', taskId)
+
+      if (failed) {
+        setTasks(previous)
+        setError(`${sharedCopy.assignFailed} - ${failed.message}`)
+      }
+    },
+    [supabase, tasks],
+  )
+
+  // --- groups --------------------------------------------------------------
+
+  const createGroup = useCallback(
+    async (name: string) => {
+      const trimmed = name.trim()
+      if (!trimmed) return null
+      const { data, error: failed } = await supabase
+        .from('project_groups')
+        .insert({ user_id: userId, name: trimmed.slice(0, 80) })
+        .select()
+        .single()
+      if (failed) {
+        setError(failed.message)
+        return null
+      }
+      setGroups((all) => [...all, data as ProjectGroup])
+      return (data as ProjectGroup).id
+    },
+    [supabase, userId],
+  )
+
+  const renameGroup = useCallback(
+    async (id: string, name: string) => {
+      const trimmed = name.trim()
+      if (!trimmed) return
+      const previous = groups
+      setGroups((all) =>
+        all.map((g) => (g.id === id ? { ...g, name: trimmed.slice(0, 80) } : g)),
+      )
+      const { error: failed } = await supabase
+        .from('project_groups')
+        .update({ name: trimmed.slice(0, 80) })
+        .eq('id', id)
+      if (failed) {
+        setGroups(previous)
+        setError(failed.message)
+      }
+    },
+    [supabase, groups],
+  )
+
+  /** Removing a folder keeps the lists in it; they simply move back out. */
+  const deleteGroup = useCallback(
+    async (id: string) => {
+      const previousGroups = groups
+      const previousMembers = members
+      setGroups((all) => all.filter((g) => g.id !== id))
+      setMembers((all) =>
+        all.map((m) => (m.group_id === id ? { ...m, group_id: null } : m)),
+      )
+      const { error: failed } = await supabase
+        .from('project_groups')
+        .delete()
+        .eq('id', id)
+      if (failed) {
+        setGroups(previousGroups)
+        setMembers(previousMembers)
+        setError(failed.message)
+      }
+    },
+    [supabase, groups, members],
+  )
+
+  /**
+   * File a list in one of your folders.
+   *
+   * Through a function rather than an update, because members have no update
+   * policy on their own membership row at all — one that let them write
+   * group_id would also let them write role.
+   */
+  const setProjectGroup = useCallback(
+    async (projectId: string, groupId: string | null) => {
+      const previous = members
+      setMembers((all) =>
+        all.map((m) =>
+          m.project_id === projectId && m.user_id === userId
+            ? { ...m, group_id: groupId }
+            : m,
+        ),
+      )
+      const { error: failed } = await supabase.rpc('set_my_group', {
+        p_project: projectId,
+        p_group: groupId,
+      })
+      if (failed) {
+        setMembers(previous)
+        setError(failed.message)
+      }
+    },
+    [supabase, members, userId],
+  )
+
+  // --- notes ---------------------------------------------------------------
+
+  const addNote = useCallback(
+    async (taskId: string, body: string) => {
+      const trimmed = body.trim()
+      if (!trimmed) return
+      const { data, error: failed } = await supabase
+        .from('task_notes')
+        .insert({ task_id: taskId, author_id: userId, body: trimmed.slice(0, 2000) })
+        .select()
+        .single()
+      if (failed) {
+        setError(`${sharedCopy.notesFailed} - ${failed.message}`)
+        return
+      }
+      setNotes((all) => [...all, data as TaskNote])
+      // Saying something counts as touching the task, so rot resets for
+      // everyone. The database does it by trigger; this keeps the copy here in
+      // step without a refetch.
+      setTasks((all) =>
+        all.map((t) =>
+          t.id === taskId
+            ? { ...t, last_touched_at: (data as TaskNote).created_at }
+            : t,
+        ),
+      )
+    },
+    [supabase, userId],
+  )
+
+  const deleteNote = useCallback(
+    async (noteId: string) => {
+      const previous = notes
+      setNotes((all) => all.filter((n) => n.id !== noteId))
+      const { error: failed } = await supabase
+        .from('task_notes')
+        .delete()
+        .eq('id', noteId)
+      if (failed) {
+        setNotes(previous)
+        setError(failed.message)
+      }
+    },
+    [supabase, notes],
+  )
+
   const createProject = useCallback(
     async (name: string) => {
       // Pick the least-used colour rather than letting the column default to a
@@ -1185,6 +1816,21 @@ export function Workspace({
 
   return (
     <div className="app" data-idling={idling || undefined} data-focus={focus || undefined}>
+      {/* Above the takeover: an invitation is somebody else's doing, and a
+          celebration of your own should not land on top of it. */}
+      {pendingInvitation ? (
+        <Invitation
+          key={pendingInvitation.projectId}
+          listName={pendingInvitation.listName}
+          ownerName={pendingInvitation.ownerName}
+          onAccept={() => {
+            void markWelcomed(pendingInvitation.projectId)
+            selectView({ kind: 'project', projectId: pendingInvitation.projectId })
+          }}
+          onDismiss={() => void markWelcomed(pendingInvitation.projectId)}
+        />
+      ) : null}
+
       {takeover ? (
         <Takeover content={takeover} onDone={() => setTakeover(null)} />
       ) : null}
@@ -1201,6 +1847,11 @@ export function Workspace({
         view={view}
         onSelect={selectView}
         projects={projects}
+        groups={groups}
+        sharedProjectIds={scope.sharedProjectIds}
+        ownedProjectIds={scope.ownedProjectIds}
+        unseenProjectIds={unseenProjectIds}
+        groupOf={groupOf}
         counts={counts}
         killsThisWeek={killsThisWeek}
         email={email}
@@ -1212,6 +1863,10 @@ export function Workspace({
         onCreateProject={createProject}
         onUpdateProject={updateProject}
         onDeleteProject={deleteProject}
+        onCreateGroup={createGroup}
+        onRenameGroup={renameGroup}
+        onDeleteGroup={deleteGroup}
+        onSetProjectGroup={setProjectGroup}
         onSignOut={signOut}
       />
 
@@ -1227,6 +1882,7 @@ export function Workspace({
               projects={projects}
               view={view}
               openTasks={tasks}
+              assignable={assignable}
               resetSignal={resetCapture}
               onCreate={createTasks}
               onNudge={showNudge}
@@ -1306,6 +1962,19 @@ export function Workspace({
               onUpdate: updateTask,
               onDelete: buryTask,
               onReorder: reorderTask,
+              shared: {
+                userId,
+                people,
+                membersOf,
+                notesOf,
+                canEdit,
+                // Inside a list, saying which list it is from is noise. In
+                // your own views it is the whole point of the label.
+                showList: view.kind !== 'project',
+                onAssign: assignTask,
+                onAddNote: addNote,
+                onDeleteNote: deleteNote,
+              },
             }
 
             if (view.kind === 'graveyard') {
@@ -1326,7 +1995,10 @@ export function Workspace({
               return (
                 <Sweep
                   key={todayIso}
-                  tasks={tasks}
+                  /* Dying tasks assigned to you, plus unassigned dying tasks
+                     in lists you own. Nobody is asked to pass judgement on
+                     work that was never handed to them. */
+                  tasks={tasks.filter((t) => reachesSweep(t, scope, todayIso))}
                   projects={projects}
                   todayIso={todayIso}
                   onKeep={keepTask}
@@ -1337,7 +2009,19 @@ export function Workspace({
             }
 
             if (view.kind === 'wrapped') {
-              return <Wrapped tasks={tasks} projects={projects} todayIso={todayIso} />
+              /* Your year, not the team's. Wrapped reads completed_at, which
+                 records when a task was finished but not by whom, so "your
+                 own actions" is taken to mean the tasks that reached your own
+                 views: yours, and anything with your name on it. An
+                 unassigned task in a shared list that somebody else ticked is
+                 not counted for you. */
+              return (
+                <Wrapped
+                  tasks={tasks.filter((t) => reachesPersonalViews(t, scope))}
+                  projects={projects}
+                  todayIso={todayIso}
+                />
+              )
             }
 
             // Where Was I?: the project page is a cockpit, not a filtered list.
@@ -1349,6 +2033,12 @@ export function Workspace({
                   key={project.id}
                   project={project}
                   tasks={tasks.filter((t) => t.project_id === project.id)}
+                  members={members.filter((m) => m.project_id === project.id)}
+                  people={people}
+                  isOwner={scope.ownedProjectIds.has(project.id)}
+                  isShared={scope.sharedProjectIds.has(project.id)}
+                  onInvite={(address) => inviteMember(project.id, address)}
+                  onRemoveMember={removeMember}
                   query={query}
                   onQuery={setQuery}
                   onStatus={(line) => setStatusLine(project.id, line)}

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { PROJECT_COLORS, normaliseColor, type ProjectColor } from '@/lib/colors'
 import { storeTheRestOpen, storedTheRestOpen } from '@/lib/eggs'
 import { fun, graveyard, nav, sweep } from '@/lib/copy'
-import type { Project, View } from '@/lib/types'
+import type { Project, ProjectGroup, View } from '@/lib/types'
 
 import { Brand } from './brand'
 
@@ -23,6 +23,11 @@ export function Sidebar({
   view,
   onSelect,
   projects,
+  groups,
+  sharedProjectIds,
+  ownedProjectIds,
+  unseenProjectIds,
+  groupOf,
   counts,
   killsThisWeek,
   email,
@@ -34,11 +39,23 @@ export function Sidebar({
   onCreateProject,
   onUpdateProject,
   onDeleteProject,
+  onCreateGroup,
+  onRenameGroup,
+  onDeleteGroup,
+  onSetProjectGroup,
   onSignOut,
 }: {
   view: View
   onSelect: (view: View) => void
   projects: Project[]
+  groups: ProjectGroup[]
+  /** Projects with somebody else on them. */
+  sharedProjectIds: ReadonlySet<string>
+  ownedProjectIds: ReadonlySet<string>
+  /** Shared lists with something new in them since you last looked. */
+  unseenProjectIds: ReadonlySet<string>
+  /** Which of your folders a list is filed in, if any. */
+  groupOf: (projectId: string) => string | null
   counts: Counts
   killsThisWeek: number
   email: string
@@ -50,11 +67,25 @@ export function Sidebar({
   onCreateProject: (name: string) => void
   onUpdateProject: (id: string, patch: Partial<Project>) => void
   onDeleteProject: (id: string) => void
+  onCreateGroup: (name: string) => Promise<string | null>
+  onRenameGroup: (id: string, name: string) => void
+  onDeleteGroup: (id: string) => void
+  onSetProjectGroup: (projectId: string, groupId: string | null) => void
   onSignOut: () => void
 }) {
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [addingGroup, setAddingGroup] = useState(false)
+  const [groupName, setGroupName] = useState('')
+  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
+
+  async function submitGroup() {
+    const trimmed = groupName.trim()
+    setGroupName('')
+    setAddingGroup(false)
+    if (trimmed) await onCreateGroup(trimmed)
+  }
 
   // Open is what the server renders, and the stored preference is applied
   // after mount. Reading localStorage during render instead looks like it
@@ -85,6 +116,77 @@ export function Sidebar({
     setName('')
     setAdding(false)
   }
+
+  /**
+   * A list in the sidebar: the same row whether it sits loose under
+   * "projects" or inside one of your folders. Written once so the two can
+   * never drift apart.
+   */
+  const renderProject = (project: Project) =>
+    editingId === project.id ? (
+      <ProjectEditor
+        key={project.id}
+        project={project}
+        groups={groups}
+        groupId={groupOf(project.id)}
+        canRename={!sharedProjectIds.has(project.id) || ownedProjectIds.has(project.id)}
+        onSave={(patch) => {
+          onUpdateProject(project.id, patch)
+          setEditingId(null)
+        }}
+        onGroup={(groupId) => onSetProjectGroup(project.id, groupId)}
+        onDelete={() => {
+          onDeleteProject(project.id)
+          setEditingId(null)
+        }}
+        onCancel={() => setEditingId(null)}
+      />
+    ) : (
+      <div
+        className="nav-row"
+        key={project.id}
+        data-entering={enteringProjectId === project.id ? 'true' : undefined}
+      >
+        <NavItem
+          icon={
+            sharedProjectIds.has(project.id) ? (
+              <span className="nav-dot-slot">
+                <PeopleIcon />
+              </span>
+            ) : (
+              <span className="nav-dot-slot">
+                <span
+                  className="project-dot"
+                  data-color={normaliseColor(project.color)}
+                />
+              </span>
+            )
+          }
+          label={project.name}
+          count={counts.byProject.get(project.id) ?? 0}
+          current={view.kind === 'project' && view.projectId === project.id}
+          /* Subtle on purpose: this replaces notifications, and it is the
+             only thing in the app allowed to say "look at me". */
+          unseen={unseenProjectIds.has(project.id)}
+          onClick={() => onSelect({ kind: 'project', projectId: project.id })}
+        />
+        <button
+          className="nav-edit"
+          aria-label={`Edit ${project.name}`}
+          onClick={() => setEditingId(project.id)}
+        >
+          <PencilIcon />
+        </button>
+      </div>
+    )
+
+  // Lists you have filed go under their folder; everything else stays loose
+  // at the top, so a sidebar nobody has organised looks exactly as it did.
+  const ungrouped = projects.filter((p) => groupOf(p.id) == null)
+  const grouped = groups.map((group) => ({
+    group,
+    lists: projects.filter((p) => groupOf(p.id) === group.id),
+  }))
 
   return (
     <nav className="sidebar" aria-label="Views and projects">
@@ -119,51 +221,7 @@ export function Sidebar({
       <div className="sidebar-section">
         <p className="sidebar-label">{nav.projects}</p>
 
-        {projects.map((project) =>
-          editingId === project.id ? (
-            <ProjectEditor
-              key={project.id}
-              project={project}
-              onSave={(patch) => {
-                onUpdateProject(project.id, patch)
-                setEditingId(null)
-              }}
-              onDelete={() => {
-                onDeleteProject(project.id)
-                setEditingId(null)
-              }}
-              onCancel={() => setEditingId(null)}
-            />
-          ) : (
-            <div
-              className="nav-row"
-              key={project.id}
-              data-entering={enteringProjectId === project.id ? 'true' : undefined}
-            >
-              <NavItem
-                icon={
-                  <span className="nav-dot-slot">
-                    <span
-                      className="project-dot"
-                      data-color={normaliseColor(project.color)}
-                    />
-                  </span>
-                }
-                label={project.name}
-                count={counts.byProject.get(project.id) ?? 0}
-                current={view.kind === 'project' && view.projectId === project.id}
-                onClick={() => onSelect({ kind: 'project', projectId: project.id })}
-              />
-              <button
-                className="nav-edit"
-                aria-label={`Edit ${project.name}`}
-                onClick={() => setEditingId(project.id)}
-              >
-                <PencilIcon />
-              </button>
-            </div>
-          ),
-        )}
+        {ungrouped.map(renderProject)}
 
         {adding ? (
           <input
@@ -189,6 +247,79 @@ export function Sidebar({
               <PlusIcon />
             </span>
             <span className="nav-name">{nav.newProject}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Folders. Each person files the same shared list wherever suits them,
+          so these are personal: Dan's "interiors source" is invisible to
+          everybody else on the lists inside it. */}
+      {grouped.map(({ group, lists }) => (
+        <div className="sidebar-section" key={group.id}>
+          {renamingGroupId === group.id ? (
+            <input
+              className="attr-control"
+              autoFocus
+              maxLength={80}
+              aria-label="Folder name"
+              defaultValue={group.name}
+              onBlur={(e) => {
+                onRenameGroup(group.id, e.target.value)
+                setRenamingGroupId(null)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur()
+                if (e.key === 'Escape') setRenamingGroupId(null)
+              }}
+            />
+          ) : (
+            <div className="sidebar-group-head">
+              <p className="sidebar-label">{group.name}</p>
+              <button
+                className="nav-edit"
+                aria-label={`Rename the ${group.name} folder`}
+                onClick={() => setRenamingGroupId(group.id)}
+              >
+                <PencilIcon />
+              </button>
+              <button
+                className="nav-edit"
+                aria-label={`Remove the ${group.name} folder`}
+                onClick={() => onDeleteGroup(group.id)}
+              >
+                <CrossIcon />
+              </button>
+            </div>
+          )}
+          {lists.map(renderProject)}
+        </div>
+      ))}
+
+      <div className="sidebar-section">
+        {addingGroup ? (
+          <input
+            className="attr-control"
+            autoFocus
+            maxLength={80}
+            placeholder={nav.newGroupPlaceholder}
+            aria-label="New folder name"
+            value={groupName}
+            onChange={(e) => setGroupName(e.target.value)}
+            onBlur={submitGroup}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') submitGroup()
+              if (e.key === 'Escape') {
+                setGroupName('')
+                setAddingGroup(false)
+              }
+            }}
+          />
+        ) : (
+          <button className="nav-item" onClick={() => setAddingGroup(true)}>
+            <span className="nav-dot-slot" aria-hidden="true">
+              <PlusIcon />
+            </span>
+            <span className="nav-name">{nav.newGroup}</span>
           </button>
         )}
       </div>
@@ -312,6 +443,43 @@ function ChevronIcon({ open }: { open: boolean }) {
   )
 }
 
+/** Two figures: a list with somebody else on it. */
+function PeopleIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="5" cy="4.6" r="2.1" />
+      <path d="M1.4 12c0-2.1 1.6-3.6 3.6-3.6s3.6 1.5 3.6 3.6" />
+      <circle cx="10" cy="5.2" r="1.7" />
+      <path d="M9.4 8.5c1.9 0 3.2 1.3 3.2 3.2" />
+    </svg>
+  )
+}
+
+function CrossIcon() {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    >
+      <path d="M3 3l8 8M11 3l-8 8" />
+    </svg>
+  )
+}
+
 /** "abdul.dayan@arbisoft.com" becomes "AD". */
 function initials(email: string): string {
   const local = email.split('@')[0] ?? ''
@@ -325,12 +493,15 @@ function NavItem({
   label,
   count,
   current,
+  unseen,
   onClick,
 }: {
   icon: React.ReactNode
   label: string
   count?: number
   current: boolean
+  /** Something new in a shared list since you last opened it. */
+  unseen?: boolean
   onClick: () => void
 }) {
   return (
@@ -345,18 +516,33 @@ function NavItem({
           {count}
         </span>
       ) : null}
+      {unseen ? (
+        <>
+          <span className="nav-unseen" aria-hidden="true" />
+          <span className="sr-only">{nav.newActivityLabel}</span>
+        </>
+      ) : null}
     </button>
   )
 }
 
 function ProjectEditor({
   project,
+  groups,
+  groupId,
+  canRename,
   onSave,
+  onGroup,
   onDelete,
   onCancel,
 }: {
   project: Project
+  groups: ProjectGroup[]
+  groupId: string | null
+  /** False on a shared list you are only a member of: renaming is the owner's. */
+  canRename: boolean
   onSave: (patch: Partial<Project>) => void
+  onGroup: (groupId: string | null) => void
   onDelete: () => void
   onCancel: () => void
 }) {
@@ -378,12 +564,31 @@ function ProjectEditor({
         maxLength={80}
         aria-label="Project name"
         value={name}
+        disabled={!canRename}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') save()
           if (e.key === 'Escape') onCancel()
         }}
       />
+
+      {/* Where this list sits in your own sidebar. Shown whenever there is
+          anywhere to put it, shared or not — a folder is just furniture. */}
+      {groups.length > 0 ? (
+        <select
+          className="attr-control"
+          aria-label="Folder"
+          value={groupId ?? ''}
+          onChange={(e) => onGroup(e.target.value || null)}
+        >
+          <option value="">{nav.projects}</option>
+          {groups.map((group) => (
+            <option key={group.id} value={group.id}>
+              {group.name}
+            </option>
+          ))}
+        </select>
+      ) : null}
 
       <div className="swatch-grid" role="group" aria-label="Project colour">
         {PROJECT_COLORS.map((c) => (

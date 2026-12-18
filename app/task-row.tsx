@@ -3,13 +3,39 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { normaliseColor } from '@/lib/colors'
-import { capture as captureCopy, rot as rotCopy } from '@/lib/copy'
+import {
+  capture as captureCopy,
+  rot as rotCopy,
+  shared as sharedCopy,
+} from '@/lib/copy'
 import { formatCompleted, formatDue, isOverdue } from '@/lib/dates'
 import { roastFor, rotOf } from '@/lib/rot'
-import type { Project, Task } from '@/lib/types'
+import type { Project, Task, TaskNote } from '@/lib/types'
 
 /** Keep in step with the save-flash animation in globals.css. */
 const SAVE_FLASH_MS = 900
+
+/**
+ * Everything a row needs to know about sharing, in one prop.
+ *
+ * Bundled rather than threaded as nine separate props because it passes
+ * through two list components untouched, and nine names repeated three times
+ * is how a signature stops being readable.
+ */
+export type SharedRow = {
+  userId: string
+  people: Map<string, { handle: string; label: string; initials: string }>
+  /** Active members of a list, for the assignee picker. */
+  membersOf: (projectId: string | null) => { userId: string; label: string }[]
+  notesOf: (taskId: string) => TaskNote[]
+  /** False when somebody else wrote it in a list you are only a member of. */
+  canEdit: (task: Task) => boolean
+  /** Whether to say which list a task came from. True outside the list itself. */
+  showList: boolean
+  onAssign: (taskId: string, assigneeId: string | null) => void
+  onAddNote: (taskId: string, body: string) => void
+  onDeleteNote: (noteId: string) => void
+}
 
 export function TaskRow({
   task,
@@ -31,6 +57,7 @@ export function TaskRow({
   onToggle,
   onUpdate,
   onDelete,
+  shared,
 }: {
   task: Task
   projects: Project[]
@@ -51,8 +78,10 @@ export function TaskRow({
   onToggle: () => void
   onUpdate: (patch: Partial<Task>) => Promise<boolean>
   onDelete: () => void
+  shared: SharedRow
 }) {
   const [notes, setNotes] = useState(task.notes ?? '')
+  const [draft, setDraft] = useState('')
   const [title, setTitle] = useState(task.title)
   const [saved, setSaved] = useState<'title' | 'notes' | null>(null)
   const rowRef = useRef<HTMLDivElement>(null)
@@ -88,6 +117,18 @@ export function TaskRow({
   }, [task.id, task.notes, task.title])
 
   const project = projects.find((p) => p.id === task.project_id)
+  const listName = project?.name ?? null
+  const listMembers = shared.membersOf(task.project_id)
+  const thread = shared.notesOf(task.id)
+  /**
+   * May you change its words, date or project?
+   *
+   * On a shared list a member may tick anybody's task and say anything in its
+   * thread, but may only edit one they wrote. The database enforces that with
+   * a trigger; this is so the row does not offer a field whose save would be
+   * refused, which would read as the app being broken rather than as a rule.
+   */
+  const mayEdit = shared.canEdit(task)
   const overdue = isOverdue(task.due_date, task.completed_at)
   const done = Boolean(task.completed_at)
 
@@ -178,7 +219,7 @@ export function TaskRow({
       </button>
 
       <div className="task-body">
-        {expanded ? (
+        {expanded && mayEdit ? (
           <input
             className="capture-input task-title"
             data-saved={saved === 'title' ? 'true' : undefined}
@@ -237,6 +278,31 @@ export function TaskRow({
               notes
             </span>
           ) : null}
+
+          {/* Whose it is. Only ever set on a shared list, so an ordinary
+              project shows nothing here. */}
+          {task.assignee_id ? (
+            <span className="task-meta-item" data-assignee="true">
+              {task.assignee_id === shared.userId
+                ? sharedCopy.assignedToYou
+                : sharedCopy.assignTo(
+                    shared.people.get(task.assignee_id)?.label ??
+                      sharedCopy.assignUnknown,
+                  )}
+            </span>
+          ) : null}
+
+          {/* Which list it came from, for a task sitting in your own today
+              because somebody put your name on it. */}
+          {shared.showList && task.project_id && listName ? (
+            <span className="task-meta-item" data-from-list="true">
+              {sharedCopy.fromList(listName)}
+            </span>
+          ) : null}
+
+          {thread.length > 0 && !expanded ? (
+            <span className="task-meta-item">{sharedCopy.notesOpen(thread.length)}</span>
+          ) : null}
         </div>
 
         {/* Shown on hover or focus while rotting, always once dying. Rendered
@@ -269,9 +335,12 @@ export function TaskRow({
           </button>
         )}
 
+        {/* Burying is an edit: a member cannot bury somebody else's task, so
+            the button is not there to press. */}
         <button
           className="icon-button"
           data-danger="true"
+          hidden={!mayEdit}
           aria-label={`Delete "${task.title}"`}
           onClick={(e) => {
             e.stopPropagation()
@@ -296,6 +365,7 @@ export function TaskRow({
           <textarea
             className="task-notes"
             data-saved={saved === 'notes' ? 'true' : undefined}
+            disabled={!mayEdit}
             value={notes}
             placeholder={captureCopy.notesPlaceholder}
             aria-label="Notes"
@@ -311,6 +381,7 @@ export function TaskRow({
             <select
               className="attr-control"
               aria-label="Project"
+              disabled={!mayEdit}
               value={task.project_id ?? ''}
               onChange={(e) => onUpdate({ project_id: e.target.value || null })}
             >
@@ -326,10 +397,97 @@ export function TaskRow({
               className="attr-control"
               type="date"
               aria-label="Due date"
+              disabled={!mayEdit}
               value={task.due_date ?? ''}
               onChange={(e) => onUpdate({ due_date: e.target.value || null })}
             />
+
+            {/* Only on a list with somebody else on it. On a project of your
+                own there is nobody to hand anything to, and an empty picker
+                would just be a question with one answer. */}
+            {listMembers.length > 1 ? (
+              <select
+                className="attr-control"
+                aria-label="Assigned to"
+                value={task.assignee_id ?? ''}
+                onChange={(e) =>
+                  shared.onAssign(task.id, e.target.value || null)
+                }
+              >
+                <option value="">{sharedCopy.assignNobody}</option>
+                {listMembers.map((person) => (
+                  <option key={person.userId} value={person.userId}>
+                    {person.userId === shared.userId
+                      ? sharedCopy.assignSelf
+                      : person.label}
+                  </option>
+                ))}
+              </select>
+            ) : null}
           </div>
+
+          {/* The thread. Only where there is somebody to say it to. */}
+          {listMembers.length > 1 ? (
+            <div className="task-thread">
+              {thread.length === 0 ? (
+                <p className="thread-empty">{sharedCopy.notesEmpty}</p>
+              ) : (
+                <ul className="thread-list">
+                  {thread.map((note) => (
+                    <li className="thread-note" key={note.id}>
+                      <span className="thread-author">
+                        {note.author_id === shared.userId
+                          ? sharedCopy.notesYou
+                          : (shared.people.get(note.author_id)?.label ??
+                            sharedCopy.assignUnknown)}
+                      </span>
+                      <span className="thread-body">{note.body}</span>
+                      {/* Yours to delete, nobody's to rewrite: a thread whose
+                          words can change afterwards records nothing. */}
+                      {note.author_id === shared.userId ? (
+                        <button
+                          className="thread-delete"
+                          aria-label={sharedCopy.notesDeleteLabel}
+                          onClick={() => shared.onDeleteNote(note.id)}
+                        >
+                          {sharedCopy.notesDelete}
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="thread-compose">
+                <input
+                  className="attr-control"
+                  maxLength={2000}
+                  placeholder={sharedCopy.notesPlaceholder}
+                  aria-label="Add a note"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return
+                    const body = draft.trim()
+                    if (!body) return
+                    setDraft('')
+                    shared.onAddNote(task.id, body)
+                  }}
+                />
+                <button
+                  className="thread-send"
+                  onClick={() => {
+                    const body = draft.trim()
+                    if (!body) return
+                    setDraft('')
+                    shared.onAddNote(task.id, body)
+                  }}
+                >
+                  {sharedCopy.notesSend}
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

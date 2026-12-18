@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 
-import { cockpit as copy } from '@/lib/copy'
+import { cockpit as copy, shared as sharedCopy } from '@/lib/copy'
 import {
   daysBetweenISO,
   formatCompleted,
@@ -10,8 +10,10 @@ import {
   weekStartISO,
 } from '@/lib/dates'
 import { isLive, selectHandedOff } from '@/lib/sort'
-import type { Project, Task } from '@/lib/types'
+import type { Project, ProjectMember, Task } from '@/lib/types'
 
+import { SharePanel, type Person } from './share-panel'
+import type { SharedRow } from './task-row'
 import { TaskList } from './task-list'
 
 type RowProps = {
@@ -28,6 +30,7 @@ type RowProps = {
   onUpdate: (id: string, patch: Partial<Task>) => Promise<boolean>
   onDelete: (id: string) => void
   onReorder: (id: string, toIndex: number, siblings: Task[]) => void
+  shared: SharedRow
 }
 
 /**
@@ -42,20 +45,35 @@ type RowProps = {
 export function ProjectCockpit({
   project,
   tasks,
+  members,
+  people,
+  isOwner,
+  isShared,
   query,
   onQuery,
   onStatus,
   onTakeBack,
+  onInvite,
+  onRemoveMember,
   ...row
 }: RowProps & {
   project: Project
   /** Every task in this project, in whatever state. */
   tasks: Task[]
+  /** Every membership on this list, pending ones included. */
+  members: ProjectMember[]
+  people: Map<string, Person>
+  isOwner: boolean
+  /** Somebody else is on it. A list of one is just a project. */
+  isShared: boolean
   query: string
   onQuery: (value: string) => void
   onStatus: (line: string | null) => void
   onTakeBack: (id: string) => void
+  onInvite: (email: string) => Promise<boolean>
+  onRemoveMember: (memberId: string) => void
 }) {
+  const [sharing, setSharing] = useState(false)
   const { todayIso } = row
 
   /**
@@ -117,9 +135,53 @@ export function ProjectCockpit({
     return weeks
   }, [tasks, query, todayIso])
 
+  const active = members.filter((m) => m.status === 'active' && m.user_id)
+
   return (
     <div className="cockpit">
-      <StatusLine project={project} todayIso={todayIso} onSave={onStatus} />
+      {/* Who can see this, and the way in to changing it. Shown on every
+          project: a list of one is where sharing starts. */}
+      <div className="cockpit-people">
+        {isShared ? (
+          <span className="face-pile" aria-label={sharedCopy.sharedWith(active.length)}>
+            {active.map((member) => (
+              <span className="share-avatar" key={member.id} title={
+                member.user_id ? people.get(member.user_id)?.label : undefined
+              }>
+                {member.user_id ? (people.get(member.user_id)?.initials ?? '?') : '?'}
+              </span>
+            ))}
+          </span>
+        ) : null}
+        <button
+          className="cockpit-share"
+          aria-expanded={sharing}
+          onClick={() => setSharing((open) => !open)}
+        >
+          {sharedCopy.share}
+        </button>
+      </div>
+
+      {sharing ? (
+        <SharePanel
+          projectName={project.name}
+          members={members}
+          people={people}
+          isOwner={isOwner}
+          onInvite={onInvite}
+          onRemove={onRemoveMember}
+          onClose={() => setSharing(false)}
+        />
+      ) : null}
+
+      {/* Only the owner writes the status line: it is the list's own account
+          of itself, not a comment anybody can overwrite. */}
+      <StatusLine
+        project={project}
+        todayIso={todayIso}
+        editable={!isShared || isOwner}
+        onSave={onStatus}
+      />
 
       <section className="cockpit-section">
         <div className="section-heading">
@@ -235,10 +297,12 @@ function weekLabel(weekStart: string, todayIso: string): string {
 function StatusLine({
   project,
   todayIso,
+  editable,
   onSave,
 }: {
   project: Project
   todayIso: string
+  editable: boolean
   onSave: (line: string | null) => void
 }) {
   const [editing, setEditing] = useState(false)
@@ -259,7 +323,7 @@ function StatusLine({
     ? Math.max(0, daysBetweenISO(isoFromTimestamp(project.status_updated_at), todayIso))
     : null
 
-  if (editing) {
+  if (editing && editable) {
     return (
       <div className="cockpit-status">
         <input
@@ -288,7 +352,8 @@ function StatusLine({
       <button
         className="cockpit-status-line"
         data-empty={project.status_line ? undefined : 'true'}
-        onClick={() => setEditing(true)}
+        onClick={() => { if (editable) setEditing(true) }}
+        disabled={!editable}
       >
         {project.status_line ?? copy.statusEmpty}
       </button>

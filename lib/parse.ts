@@ -16,10 +16,29 @@
  *   3. A bare "!" only. "ship it!" keeps its bang and stays unflagged; the
  *      flag is "ship it !", which is also how the brief writes it.
  */
+import { shared as sharedCopy } from './copy'
 import { addDaysISO, isoFromDate, toLocalDate, weekdayOf } from './dates'
 import type { Project } from './types'
 
-export type TokenKind = 'date' | 'project' | 'priority'
+export type TokenKind = 'date' | 'project' | 'priority' | 'assignee'
+
+/**
+ * Somebody a task can be handed to: an active member of a shared list.
+ *
+ * Pending invitees are deliberately absent. They have no user id yet, so there
+ * is nothing to write into assignee_id, and offering a name that cannot be
+ * assigned would be a promise the database refuses to keep.
+ */
+export type Assignable = {
+  userId: string
+  /** What you type after the @: the local part of their email, lowercased. */
+  handle: string
+  /** What the chip says. */
+  label: string
+  projectId: string
+  /** The person doing the typing, so `@me` has something to resolve to. */
+  isSelf?: boolean
+}
 
 export type ParsedToken = {
   kind: TokenKind
@@ -40,6 +59,8 @@ export type Parsed = {
   projectId: string | null
   newProjectName: string | null
   priority: boolean
+  /** Who it is for. Only ever set when the task lands in a shared list. */
+  assigneeId: string | null
   tokens: ParsedToken[]
 }
 
@@ -103,6 +124,9 @@ const PROJECT_RE = /(^|\s)#([\p{L}\p{N}][\p{L}\p{N}_-]*)/gu
 
 /** A bare exclamation mark, standing on its own. */
 const PRIORITY_RE = /(^|\s)(!)(?=\s|$)/g
+
+/** @areej, @me. Dots allowed, so @first.last works for a full email handle. */
+const ASSIGNEE_RE = /(^|\s)@([\p{L}\p{N}][\p{L}\p{N}._-]*)/gu
 
 /* --- date resolution ------------------------------------------------------ */
 
@@ -196,6 +220,18 @@ export function parseCapture(
   todayIso: string,
   /** Tokens the user clicked to dismiss, keyed by `${kind}:${lowercased text}`. */
   dismissed: ReadonlySet<string> = new Set(),
+  /** Everyone assignable, across every shared list. Filtered by project below. */
+  assignable: readonly Assignable[] = [],
+  /**
+   * The list this will land in if the text does not name one — the project
+   * page you are standing on, or the one picked in the capture bar.
+   *
+   * Without it, typing "@areej" inside a shared list resolves against nothing,
+   * because the project is inherited from the view rather than written as a
+   * #tag. The chip would never appear even though the assignment would save,
+   * and in this capture bar a chip is the confirmation step.
+   */
+  contextProjectId: string | null = null,
 ): Parsed {
   const tokens: ParsedToken[] = []
 
@@ -203,6 +239,7 @@ export function parseCapture(
   let projectId: string | null = null
   let newProjectName: string | null = null
   let priority = false
+  let assigneeId: string | null = null
 
   const key = (kind: TokenKind, text: string) =>
     `${kind}:${text.trim().toLowerCase()}`
@@ -251,6 +288,39 @@ export function parseCapture(
     break
   }
 
+  // --- assignee: first match wins
+  //
+  // Resolved after the project, and only against that project's members,
+  // because @areej means nothing until we know which list it lands in. A name
+  // that matches nobody there is left in the title rather than quietly
+  // dropped: a task that silently lost "@sarmad" would read as a bug, and the
+  // capture bar says so instead.
+  for (const match of input.matchAll(ASSIGNEE_RE)) {
+    const name = match[2]
+    const start = match.index + match[1].length
+    const whole = `@${name}`
+    if (dismissed.has(key('assignee', whole))) continue
+    const landsIn = projectId ?? contextProjectId
+    if (!landsIn) break
+
+    const here = assignable.filter((person) => person.projectId === landsIn)
+    const found =
+      squash(name) === 'me'
+        ? here.find((person) => person.isSelf)
+        : here.find((person) => squash(person.handle) === squash(name))
+    if (!found) break
+
+    assigneeId = found.userId
+    tokens.push({
+      kind: 'assignee',
+      text: whole,
+      start,
+      end: start + whole.length,
+      label: found.isSelf ? sharedCopy.assignSelf : found.label,
+    })
+    break
+  }
+
   // --- priority: first match wins
   for (const match of input.matchAll(PRIORITY_RE)) {
     const start = match.index + match[1].length
@@ -273,6 +343,7 @@ export function parseCapture(
     projectId,
     newProjectName,
     priority,
+    assigneeId,
     tokens: tokens.sort((a, b) => a.start - b.start),
   }
 }

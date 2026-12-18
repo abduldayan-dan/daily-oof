@@ -1,7 +1,13 @@
 import { notFound } from 'next/navigation'
 
 import { todayISO } from '@/lib/dates'
-import type { Project, Task } from '@/lib/types'
+import type {
+  Project,
+  ProjectGroup,
+  ProjectMember,
+  Task,
+  TaskNote,
+} from '@/lib/types'
 
 import { Workspace } from '../workspace'
 
@@ -58,6 +64,8 @@ const base = {
   /* Null everywhere, so the preview shows a project in its default state:
      newest first, never arranged by hand. */
   project_position: null,
+  created_by: `${U}00`,
+  assignee_id: null,
   updated_at: stamp(0),
   last_touched_at: stamp(0),
   buried_at: null,
@@ -95,16 +103,81 @@ const tasks: Task[] = [
   { ...base, id: `${U}14`, project_id: `${U}a1`, title: 'Localise the onboarding strings', due_date: null, priority: null, position: 14_000, created_at: stamp(-50), last_touched_at: stamp(-38), buried_at: stamp(-12), handed_off_to: 'Sara', handed_off_note: 'she has the glossary already', handed_off_at: stamp(-12) },
 ]
 
-export default function DesignPreviewPage() {
+/* --- shared lists -------------------------------------------------------
+
+   A second person, a list you are both on, and a task with your name on it,
+   so the sidebar dot, the face pile, the share panel, the assignee label and
+   the notes thread all have something to draw without a database and without
+   a second Google account.
+   -------------------------------------------------------------------------- */
+
+const AREEJ = `${U}99`
+
+/**
+ * Minutes ago, not days.
+ *
+ * `stamp` pins everything to 09:00, which lands in the future whenever this
+ * page is opened before breakfast — and a note written in the future is
+ * always newer than "when you last looked", so the activity dot never went
+ * out. The new-activity fixtures need a time that is genuinely just past.
+ */
+function minutesAgo(n: number): string {
+  return new Date(Date.now() - n * 60_000).toISOString()
+}
+
+const groups: ProjectGroup[] = [
+  { id: `${U}g1`, user_id: `${U}00`, name: 'interiors source', position: 1000, created_at: '2026-01-01' },
+]
+
+const members: ProjectMember[] = [
+  // Your own projects. Every project has an owner row, which is what makes
+  // sharing possible at all.
+  { id: `${U}m1`, project_id: `${U}a1`, user_id: `${U}00`, invited_email: 'dan@yourcompany.com', role: 'owner', status: 'active', group_id: null, last_seen_at: null, welcomed_at: stamp(-30), created_at: '2026-01-01' },
+  { id: `${U}m2`, project_id: `${U}a2`, user_id: `${U}00`, invited_email: 'dan@yourcompany.com', role: 'owner', status: 'active', group_id: null, last_seen_at: null, welcomed_at: stamp(-30), created_at: '2026-01-02' },
+  // The shared one, filed in a folder, with an unseen change on it.
+  { id: `${U}m3`, project_id: `${U}a3`, user_id: `${U}00`, invited_email: 'dan@yourcompany.com', role: 'owner', status: 'active', group_id: `${U}g1`, last_seen_at: stamp(-9), welcomed_at: stamp(-30), created_at: '2026-01-03' },
+  { id: `${U}m4`, project_id: `${U}a3`, user_id: AREEJ, invited_email: 'areej@yourcompany.com', role: 'member', status: 'active', group_id: null, last_seen_at: null, welcomed_at: stamp(-2), created_at: stamp(-8) },
+  // An invite nobody has claimed, so the panel shows the waiting state.
+  { id: `${U}m5`, project_id: `${U}a3`, user_id: null, invited_email: 'sarmad@yourcompany.com', role: 'member', status: 'pending', group_id: null, last_seen_at: null, welcomed_at: null, created_at: stamp(-1) },
+]
+
+const notes: TaskNote[] = [
+  // Areej's, and recent: this is what lights the sidebar dot until you open
+  // the list.
+  { id: `${U}n1`, task_id: `${U}02`, author_id: AREEJ, body: 'the 320 breakpoint is the one that breaks, not 375.', created_at: minutesAgo(40) },
+  { id: `${U}n2`, task_id: `${U}02`, author_id: `${U}00`, body: 'good catch, looking now.', created_at: minutesAgo(12) },
+]
+
+/**
+ * The invitation blocks the page, which is the point of it — so it is behind
+ * ?invite rather than on by default. Everything else is always on.
+ */
+export default async function DesignPreviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ invite?: string }>
+}) {
   if (process.env.NODE_ENV === 'production') notFound()
+
+  const params = await searchParams
+  const showInvite = params.invite !== undefined
+
+  // Seen from Areej's side, with the invitation still unopened.
+  const asInvitee: ProjectMember[] = members.map((m) =>
+    m.id === `${U}m4` ? { ...m, welcomed_at: null } : m,
+  )
 
   return (
     <Workspace
       initialTasks={tasks}
       initialProjects={projects}
+      initialMembers={showInvite ? asInvitee : members}
+      initialGroups={groups}
+      initialNotes={notes}
+      allowedDomains={[]}
       initialToday={todayISO()}
-      email="you@yourcompany.com"
-      userId={`${U}00`}
+      email={showInvite ? 'areej@yourcompany.com' : 'dan@yourcompany.com'}
+      userId={showInvite ? AREEJ : `${U}00`}
     />
   )
 }

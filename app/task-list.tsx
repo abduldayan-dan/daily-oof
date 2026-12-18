@@ -2,7 +2,7 @@
 
 import type { Project, Task } from '@/lib/types'
 
-import { TaskRow } from './task-row'
+import { TaskRow, type SharedRow } from './task-row'
 import { useDragOrder } from './use-drag-order'
 
 /**
@@ -27,6 +27,7 @@ export function TaskList({
   onUpdate,
   onDelete,
   onReorder,
+  shared,
 }: {
   tasks: Task[]
   projects: Project[]
@@ -42,6 +43,7 @@ export function TaskList({
   onUpdate: (id: string, patch: Partial<Task>) => Promise<boolean>
   onDelete: (id: string) => void
   onReorder: (id: string, toIndex: number, siblings: Task[]) => void
+  shared: SharedRow
 }) {
   const ids = tasks.map((t) => t.id)
   const { state, register, onHandleDown, onHandleMove, finish } = useDragOrder(
@@ -72,6 +74,7 @@ export function TaskList({
             task={task}
             projects={projects}
             todayIso={todayIso}
+            shared={shared}
             expanded={expandedId === task.id}
             completing={completing.has(task.id)}
             entering={enteringId === task.id}

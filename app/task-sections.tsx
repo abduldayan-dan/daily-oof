@@ -5,6 +5,7 @@ import { useMemo } from 'react'
 import type { Project, Task } from '@/lib/types'
 
 import { TaskList } from './task-list'
+import type { SharedRow } from './task-row'
 
 const NO_PROJECT = '__none__'
 
@@ -37,6 +38,7 @@ export function TaskSections({
   onUpdate: (id: string, patch: Partial<Task>) => Promise<boolean>
   onDelete: (id: string) => void
   onReorder: (id: string, toIndex: number, siblings: Task[]) => void
+  shared: SharedRow
 }) {
   const groups = useMemo(() => {
     const byProject = new Map<string, Task[]>()

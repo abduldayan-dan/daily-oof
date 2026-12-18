@@ -280,6 +280,16 @@ export const nav = {
   projectDeleteWarning: (name: string) =>
     `delete “${name}”? its tasks are kept and simply lose their project.`,
   projectSave: 'save',
+
+  /** Shared lists and the folders they sit in. */
+  newGroup: '+ new group',
+  newGroupPlaceholder: 'group name',
+  groupRename: 'rename',
+  groupDelete: 'remove group',
+  groupDeleteWarning: (name: string) =>
+    `remove the “${name}” folder? the lists inside it stay, they just move back out.`,
+  newActivity: 'new activity',
+  newActivityLabel: 'something new since you last looked',
 } as const
 
 /* --- The views ------------------------------------------------------------ */
@@ -416,4 +426,67 @@ export const auth = {
   notAllowedNoDomains: 'that account is not on the list.',
   notAllowedTail: 'we’ve signed you out of the one you just used.',
   notAllowedAction: 'try your work account',
+} as const
+
+/**
+ * Shared lists: inviting, assigning, and the invitation itself.
+ *
+ * Same lowercase voice as the rest. Nothing here congratulates anybody for
+ * being given work.
+ */
+export const shared = {
+  // --- the share panel ---------------------------------------------------
+  share: 'share',
+  shareLabel: (name: string) => `Share “${name}”`,
+  shareHeading: 'who else suffers',
+  sharedWith: (n: number) => (n === 1 ? 'just you, for now' : `${n} people`),
+  shareHint: 'they need an arbisoft google account. tell them yourself — oof sends no email.',
+  invitePlaceholder: 'name@arbisoft.com',
+  inviteSend: 'invite',
+  inviteSending: 'inviting…',
+  invitePending: 'waiting for them to sign in',
+  inviteOwner: 'owner',
+  inviteRemove: 'remove',
+  inviteRemoveLabel: (who: string) => `Remove ${who} from this list`,
+  inviteRemoveWarning: (who: string) =>
+    `remove ${who}? what they wrote stays. anything assigned to them comes loose.`,
+  inviteRemoveConfirm: 'yes, remove',
+  inviteRemoveCancel: 'keep them',
+  inviteBadEmail: 'that does not look like an email address.',
+  inviteNotArbisoft: 'oof only lets arbisoft accounts in, so that invite would never arrive.',
+  inviteAlready: 'they are already on this list.',
+  inviteSelf: 'you are already here.',
+  inviteFailed: 'could not send that invite',
+
+  // --- assigning ---------------------------------------------------------
+  assignTo: (who: string) => `for ${who}`,
+  assignedToYou: 'yours',
+  assignNobody: 'nobody yet',
+  assignUnknown: 'someone who left',
+  assignSelf: 'me',
+  assignHint: 'type @ to hand it to somebody',
+  assignNotMember: (who: string) => `${who} is not on this list.`,
+  assignFailed: 'could not hand that over',
+  fromList: (name: string) => name,
+
+  // --- notes -------------------------------------------------------------
+  notes: 'notes',
+  notesOpen: (n: number) =>
+    n === 0 ? 'say something' : n === 1 ? '1 note' : `${n} notes`,
+  notesPlaceholder: 'say something',
+  notesSend: 'add',
+  notesEmpty: 'nothing said yet.',
+  notesDelete: 'delete',
+  notesDeleteLabel: 'Delete this note',
+  notesFailed: 'could not add that note',
+  notesYou: 'you',
+
+  // --- the invitation ----------------------------------------------------
+  // Shown once per list, per member. The owner never sees it.
+  inviteKicker: 'you are cordially invited to',
+  inviteBody: (owner: string) => `${owner} made a list especially for you.`,
+  inviteMuted: 'misery loves company. dress code: dread.',
+  inviteAccept: 'accept the dread',
+  inviteDismiss: "pretend i didn't see this",
+  inviteDialogLabel: (name: string) => `Invitation to ${name}`,
 } as const
