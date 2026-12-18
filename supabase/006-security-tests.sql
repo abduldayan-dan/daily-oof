@@ -405,6 +405,44 @@ begin
   perform pg_temp.as_owner();
 end $$;
 
+-- --- 9. The invitation shows once ------------------------------------------
+
+do $$
+declare
+  a uuid := '00000000-0000-0000-0000-0000000000aa';
+  c uuid := '00000000-0000-0000-0000-0000000000cc';
+  shared uuid := current_setting('test.shared')::uuid;
+begin
+  perform pg_temp.impersonate(c);
+
+  perform pg_temp.expect('9. invitation',
+    'a new member has not been welcomed yet',
+    (select welcomed_at from public.project_members
+      where project_id = shared and user_id = c) is null);
+
+  perform public.mark_list_welcomed(shared);
+
+  perform pg_temp.expect('9. invitation',
+    'seeing it records the timestamp',
+    (select welcomed_at from public.project_members
+      where project_id = shared and user_id = c) is not null);
+
+  perform pg_temp.expect('9. invitation',
+    'a member cannot clear it to see the invitation again',
+    (select count(*) from (
+       update public.project_members set welcomed_at = null
+        where project_id = shared and user_id = c returning 1) d) = 0);
+
+  perform pg_temp.as_owner();
+
+  perform pg_temp.impersonate(a);
+  perform pg_temp.expect('9. invitation',
+    'the owner is born welcomed, so never invites itself',
+    (select welcomed_at from public.project_members
+      where project_id = shared and user_id = a) is not null);
+  perform pg_temp.as_owner();
+end $$;
+
 select area, check_, outcome from results order by id;
 
 select case

@@ -64,6 +64,9 @@ create table if not exists public.project_members (
   -- The member's own sidebar folder for this list. Theirs, not the owner's.
   group_id      uuid references public.project_groups(id) on delete set null,
   last_seen_at  timestamptz,
+  -- When this member was shown the invitation for this list. Null means they
+  -- have not seen it yet, which is what makes it show exactly once.
+  welcomed_at   timestamptz,
   created_at    timestamptz not null default now(),
 
   -- An active row must have somebody in it; a pending one must not.
@@ -119,8 +122,8 @@ update public.task_events set actor_id = user_id where actor_id is null;
 -- 3. Every existing project gets its owner row
 -- ---------------------------------------------------------------------------
 
-insert into public.project_members (project_id, user_id, invited_email, role, status)
-select p.id, p.user_id, coalesce(u.email, p.user_id::text), 'owner', 'active'
+insert into public.project_members (project_id, user_id, invited_email, role, status, welcomed_at)
+select p.id, p.user_id, coalesce(u.email, p.user_id::text), 'owner', 'active', now()
   from public.projects p
   join auth.users u on u.id = p.user_id
  where not exists (
@@ -335,6 +338,28 @@ $$;
 
 revoke all on function public.mark_list_seen(uuid) from public;
 grant execute on function public.mark_list_seen(uuid) to authenticated;
+
+-- Records that this member has now been shown the invitation for this list.
+-- Set by either button, by Esc and by clicking away, because all four mean the
+-- same thing: they have seen it, and it should not come back.
+create or replace function public.mark_list_welcomed(p_project uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  update public.project_members
+     set welcomed_at = now()
+   where project_id = p_project
+     and user_id = auth.uid()
+     and status = 'active'
+     and welcomed_at is null;
+end;
+$$;
+
+revoke all on function public.mark_list_welcomed(uuid) from public;
+grant execute on function public.mark_list_welcomed(uuid) to authenticated;
 
 -- --- projects --------------------------------------------------------------
 --
@@ -634,8 +659,8 @@ declare
 begin
   select u.email into owner_email from auth.users u where u.id = new.user_id;
 
-  insert into public.project_members (project_id, user_id, invited_email, role, status)
-  values (new.id, new.user_id, coalesce(owner_email, new.user_id::text), 'owner', 'active')
+  insert into public.project_members (project_id, user_id, invited_email, role, status, welcomed_at)
+  values (new.id, new.user_id, coalesce(owner_email, new.user_id::text), 'owner', 'active', now())
   on conflict do nothing;
 
   return new;

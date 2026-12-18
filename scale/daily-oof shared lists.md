@@ -45,7 +45,7 @@ Do not build any of these:
 - Add `group_id` (nullable) per user per project, via the membership table below.
 
 **Memberships** (`project_members`)
-- columns: `project_id`, `user_id` (nullable until accepted), `invited_email`, `role` (`owner` or `member`), `status` (`pending` or `active`), `group_id` (nullable, the member's own sidebar folder), `last_seen_at`
+- columns: `project_id`, `user_id` (nullable until accepted), `invited_email`, `role` (`owner` or `member`), `status` (`pending` or `active`), `group_id` (nullable, the member's own sidebar folder), `last_seen_at`, `welcomed_at` (nullable)
 - The project's creator is its `owner`. Existing projects get an owner row for their current user.
 
 **Tasks** (add)
@@ -88,6 +88,37 @@ Enforce all of this in Supabase RLS, not just in the UI.
 - The list shows member avatars or initials in its header.
 
 **Done when:** Dan invites a second test account, which signs in and sees the list. After removal, it no longer can, even through direct API calls.
+
+### The invitation (welcome modal)
+
+The first time a member opens Oof after being added to a shared list, they see a formal invitation. The design is the "Welcome 2 · formal invitation" artboard on the Daily Oof design canvas (dark and light): https://claude.ai/artifact/HzUDNQE6e4WCuT5mnSnzGe#artboard-Welcome-invite
+
+**Layout**
+- A centred modal card over the dimmed, lightly blurred app.
+- The card has a thin inner border, like a printed invitation.
+
+**Copy** (in the copy file; `{owner}` and `{list}` are filled in):
+- small line: "you are cordially invited to"
+- title (serif): `{list}`
+- the logo mark under the title
+- body: "{owner} made a list especially for you."
+- muted line: "misery loves company. dress code: dread."
+- primary button: "accept the dread"
+- text button: "pretend i didn't see this"
+
+**Behaviour**
+- It shows once per list, per member. Store a `welcomed_at` timestamp on the membership.
+- "accept the dread" opens that list and sets `welcomed_at`.
+- "pretend i didn't see this", Esc, or clicking outside closes it and sets `welcomed_at`. The member is still on the list; the list stays in their sidebar with the new-activity dot.
+- The invitation doesn't control access. The membership is already active on sign-in.
+- If several lists were shared since their last visit, show one invitation at a time, oldest first.
+- The list's owner never sees it.
+- Accessibility:
+  - It's a real modal: focus moves to "accept the dread" and stays trapped in the card.
+  - Focus returns to the page on close.
+  - Respects `prefers-reduced-motion` for any entrance animation.
+
+**Done when:** a member signs in, sees the invitation once for each new list, and never sees it again for that list after either button.
 
 ## 4. Assigning, and "everything in one place"
 
