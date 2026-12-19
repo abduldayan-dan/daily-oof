@@ -16,14 +16,33 @@ begin;
 
 create or replace function pg_temp.impersonate(p_user uuid)
 returns void language plpgsql as $$
+declare v_email text;
 begin
+  -- Order matters here, and getting it wrong is how this script failed the
+  -- first time it ran: `set_config('role', ...)` takes effect immediately, so
+  -- anything read afterwards is read as that role. auth.users is readable by
+  -- the admin role and by nobody else — which is correct, and is the whole
+  -- point — so the email has to be fetched before the switch, never after.
+  --
+  -- The reset on the way in matters too. This is called repeatedly, often
+  -- while already impersonating somebody, and in that case the function would
+  -- start out as `authenticated` and hit the same wall. session_user is
+  -- unchanged by set_config('role', ...), so it always names the role the
+  -- script started as and can always be returned to.
+  perform set_config('role', session_user, true);
+
+  select email into v_email from auth.users where id = p_user;
+  if v_email is null then
+    raise exception 'impersonate(): no auth.users row for %', p_user;
+  end if;
+
   perform set_config('role', 'authenticated', true);
   perform set_config(
     'request.jwt.claims',
     json_build_object(
       'sub', p_user::text,
       'role', 'authenticated',
-      'email', (select email from auth.users where id = p_user)
+      'email', v_email
     )::text,
     true
   );
@@ -32,7 +51,9 @@ end $$;
 create or replace function pg_temp.as_owner()
 returns void language plpgsql as $$
 begin
-  perform set_config('role', 'postgres', true);
+  -- session_user rather than a hardcoded 'postgres': it is whatever role the
+  -- editor connected as, and set_config('role', ...) never changes it.
+  perform set_config('role', session_user, true);
   perform set_config('request.jwt.claims', '', true);
 end $$;
 
@@ -51,6 +72,27 @@ create temporary table results (
   check_  text,
   outcome text
 );
+
+-- The tests run as `authenticated`, and that role needs to reach this script's
+-- own scaffolding while it does: it calls pg_temp.expect() to record a result,
+-- and pg_temp.as_owner() to hand the role back, both without stepping out of
+-- character first. A temp schema is owner-only by default, so without these
+-- grants the first such call fails with "permission denied" — which looks like
+-- a security finding and is nothing of the kind.
+--
+-- Nothing here touches an application table or a policy. It opens up a scratch
+-- table of PASS/FAIL strings, and it is undone by the rollback at the end
+-- along with everything else.
+do $$
+begin
+  execute format(
+    'grant usage on schema %I to authenticated',
+    (select nspname from pg_namespace where oid = pg_my_temp_schema())
+  );
+end $$;
+
+grant insert on table results to authenticated;
+grant usage, select on sequence results_id_seq to authenticated;
 
 create or replace function pg_temp.expect(p_area text, p_check text, p_ok boolean)
 returns void language plpgsql as $$
