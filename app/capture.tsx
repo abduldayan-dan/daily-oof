@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { capture as copy } from '@/lib/copy'
+import { capture as copy, shared as sharedCopy } from '@/lib/copy'
 import { todayISO } from '@/lib/dates'
 import { STREAK_TARGET, STREAK_WINDOW_MS, findDuplicate } from '@/lib/eggs'
 import {
@@ -144,6 +144,19 @@ export function Capture({
   // task lands in before it can resolve a name against that list's members.
   const inheritedProjectId =
     view.kind === 'project' ? view.projectId : null
+
+  /**
+   * Capturing inside a shared oof.
+   *
+   * The bar already adds to the list you are standing in — that is what
+   * inheritedProjectId does, and it is not new. What changes is what the bar
+   * offers: choosing a project is beside the point here, and handing the task
+   * to somebody is the thing you are most likely to want next.
+   */
+  const inSharedList = Boolean(
+    inheritedProjectId &&
+      projects.find((p) => p.id === inheritedProjectId)?.is_shared,
+  )
 
   const parsed = useMemo(
     () =>
@@ -299,7 +312,9 @@ export function Capture({
   const placeholder =
     nagIndex > 0
       ? copy.emptyNags[Math.min(nagIndex, copy.emptyNags.length) - 1]
-      : prompts[promptIndex % prompts.length]
+      : inSharedList
+        ? sharedCopy.capturePlaceholder
+        : prompts[promptIndex % prompts.length]
 
   const anyAttrOpen = showDate || showProject
   const sharedProjectLabel =
@@ -382,14 +397,35 @@ export function Capture({
           >
             + date
           </button>
-          <button
-            className="tag"
-            type="button"
-            aria-pressed={showProject}
-            onClick={() => setShowProject((v) => !v)}
-          >
-            + project
-          </button>
+          {/* In a shared oof the list is already decided, so the project
+              control is replaced rather than joined: two ways to move a task
+              somewhere else, on a page that is somewhere else, is clutter.
+              This one types the character the parser is watching for and
+              leaves the caret after it. */}
+          {inSharedList ? (
+            <button
+              className="tag"
+              type="button"
+              onClick={() => {
+                const input = inputRef.current
+                if (!input) return
+                const needsSpace = raw.length > 0 && !raw.endsWith(' ')
+                setRaw(`${raw}${needsSpace ? ' ' : ''}@`)
+                input.focus()
+              }}
+            >
+              {sharedCopy.captureAssign}
+            </button>
+          ) : (
+            <button
+              className="tag"
+              type="button"
+              aria-pressed={showProject}
+              onClick={() => setShowProject((v) => !v)}
+            >
+              + project
+            </button>
+          )}
         </span>
 
         <button className="button" type="button" onClick={submit}>

@@ -30,6 +30,7 @@ const KEY = {
   rotSeen: 'daily-oof:rot-explained',
   muted: 'daily-oof:muted',
   theRest: 'daily-oof:the-rest-open',
+  sharedOofs: 'daily-oof:shared-oofs-open',
 } as const
 
 function read(key: string): string | null {
@@ -91,6 +92,19 @@ export function storedTheRestOpen(): boolean {
 
 export function storeTheRestOpen(open: boolean) {
   write(KEY.theRest, open ? '1' : '0')
+}
+
+/**
+ * The shared-oofs section. Open by default, and for the opposite reason to
+ * "the rest": this is where other people's expectations of you live, and a
+ * section that hides those by default would be doing you a disservice.
+ */
+export function storedSharedOpen(): boolean {
+  return read(KEY.sharedOofs) !== '0'
+}
+
+export function storeSharedOpen(open: boolean) {
+  write(KEY.sharedOofs, open ? '1' : '0')
 }
 
 /** Focus mode: sidebar away, list centred. What konami now unlocks. */

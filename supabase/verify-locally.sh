@@ -70,7 +70,7 @@ SQL
 
 for f in schema.sql 002-foundations.sql 003-priority-boolean.sql \
          004-project-position.sql 005-shared-lists.sql \
-         007-removal-closes-the-door.sql; do
+         007-removal-closes-the-door.sql 008-shared-oofs.sql; do
   psql -d oof -v ON_ERROR_STOP=1 -q -f "$HERE/$f" 2>&1 | grep -v "does not exist, skipping" || true
   echo "  applied $f"
 done

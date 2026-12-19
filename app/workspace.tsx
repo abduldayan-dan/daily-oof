@@ -51,7 +51,6 @@ import {
 import { playKill } from '@/lib/sound'
 import type {
   Project,
-  ProjectGroup,
   ProjectMember,
   Task,
   TaskEventType,
@@ -66,6 +65,7 @@ import { DoneSearch } from './done-search'
 import { DoneSummary } from './done-summary'
 import { Graveyard } from './graveyard'
 import { ProjectCockpit } from './project-cockpit'
+import { InviteIcon, PeopleIcon, SharePanel } from './share-panel'
 import { Sidebar } from './sidebar'
 import { Sweep } from './sweep'
 import { TaskList } from './task-list'
@@ -131,7 +131,6 @@ export function Workspace({
   initialTasks,
   initialProjects,
   initialMembers,
-  initialGroups,
   initialNotes,
   initialToday,
   email,
@@ -141,7 +140,6 @@ export function Workspace({
   initialTasks: Task[]
   initialProjects: Project[]
   initialMembers: ProjectMember[]
-  initialGroups: ProjectGroup[]
   initialNotes: TaskNote[]
   /** The server's idea of today, so rot renders identically on both sides. */
   initialToday: string
@@ -156,9 +154,10 @@ export function Workspace({
   const [tasks, setTasks] = useState<Task[]>(initialTasks)
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [members, setMembers] = useState<ProjectMember[]>(initialMembers)
-  const [groups, setGroups] = useState<ProjectGroup[]>(initialGroups)
   const [notes, setNotes] = useState<TaskNote[]>(initialNotes)
   const [view, setView] = useState<View>({ kind: 'all' })
+  /** The shared list whose invite panel is open, if any. */
+  const [inviteOpenFor, setInviteOpenFor] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [completing, setCompleting] = useState<Set<string>>(new Set())
   const [enteringId, setEnteringId] = useState<string | null>(null)
@@ -388,25 +387,28 @@ export function Workspace({
   )
 
   /**
-   * Who is looking, and which lists are shared with anybody.
+   * Who is looking, which lists are shared oofs, and which are yours.
    *
-   * A project counts as shared the moment a second person is active on it, not
-   * when it is created: a list of one is simply a project, and nothing about
-   * it should behave differently until somebody else is in it.
+   * Both answers come from the project row rather than from the membership
+   * table. "Shared" used to be inferred — a second active member made it so —
+   * which meant a list changed category because of something somebody else
+   * did, and a brand new shared oof sat under "projects" until the first
+   * person accepted. It is a property of the list now, set when it is made.
+   *
+   * Ownership reads projects.user_id, which is the same answer the database's
+   * is_project_owner() gives (005's trigger writes the owner row from exactly
+   * this column) and is true the instant the insert returns, with no second
+   * round trip.
    */
   const scope = useMemo<Scope>(() => {
-    const perProject = new Map<string, number>()
-    const owned = new Set<string>()
-    for (const m of activeMembers) {
-      perProject.set(m.project_id, (perProject.get(m.project_id) ?? 0) + 1)
-      if (m.user_id === userId && m.role === 'owner') owned.add(m.project_id)
-    }
     const sharedProjectIds = new Set<string>()
-    for (const [projectId, count] of perProject) {
-      if (count > 1) sharedProjectIds.add(projectId)
+    const owned = new Set<string>()
+    for (const project of projects) {
+      if (project.is_shared) sharedProjectIds.add(project.id)
+      if (project.user_id === userId) owned.add(project.id)
     }
     return { userId, sharedProjectIds, ownedProjectIds: owned }
-  }, [activeMembers, userId])
+  }, [projects, userId])
 
   /** Display names, keyed by user id. Email local part, which is what @ takes. */
   const people = useMemo(() => {
@@ -438,14 +440,6 @@ export function Workspace({
         isSelf: m.user_id === userId,
       })),
     [activeMembers, people, userId],
-  )
-
-  /** Which of your own folders a list is filed in. Yours, nobody else's. */
-  const groupOf = useCallback(
-    (projectId: string) =>
-      members.find((m) => m.project_id === projectId && m.user_id === userId)
-        ?.group_id ?? null,
-    [members, userId],
   )
 
   /** Active members of a list, for the assignee picker on a row. */
@@ -514,7 +508,7 @@ export function Workspace({
     const { data: claims } = await supabase.auth.getClaims()
     if (!claims?.claims) return
 
-    const [t, p, m, g, n] = await Promise.all([
+    const [t, p, m, n] = await Promise.all([
       supabase
         .from('tasks')
         .select('*')
@@ -524,9 +518,6 @@ export function Workspace({
         .order('created_at', { ascending: true }),
       supabase.from('project_members').select('*')
         .order('created_at', { ascending: true }),
-      supabase.from('project_groups').select('*')
-        .order('position', { ascending: true, nullsFirst: false })
-        .order('created_at', { ascending: true }),
       supabase.from('task_notes').select('*')
         .order('created_at', { ascending: true }),
     ])
@@ -534,12 +525,11 @@ export function Workspace({
     // list with a stale membership list, and the scope derived from the two
     // decides what you are allowed to see — so getting it half right is worse
     // than not refreshing at all.
-    if (t.error || p.error || m.error || g.error || n.error) return
+    if (t.error || p.error || m.error || n.error) return
 
     setTasks((t.data ?? []) as Task[])
     setProjects((p.data ?? []) as Project[])
     setMembers((m.data ?? []) as ProjectMember[])
-    setGroups((g.data ?? []) as ProjectGroup[])
     setNotes((n.data ?? []) as TaskNote[])
   }, [supabase])
 
@@ -1536,98 +1526,6 @@ export function Workspace({
     [supabase, tasks],
   )
 
-  // --- groups --------------------------------------------------------------
-
-  const createGroup = useCallback(
-    async (name: string) => {
-      const trimmed = name.trim()
-      if (!trimmed) return null
-      const { data, error: failed } = await supabase
-        .from('project_groups')
-        .insert({ user_id: userId, name: trimmed.slice(0, 80) })
-        .select()
-        .single()
-      if (failed) {
-        setError(failed.message)
-        return null
-      }
-      setGroups((all) => [...all, data as ProjectGroup])
-      return (data as ProjectGroup).id
-    },
-    [supabase, userId],
-  )
-
-  const renameGroup = useCallback(
-    async (id: string, name: string) => {
-      const trimmed = name.trim()
-      if (!trimmed) return
-      const previous = groups
-      setGroups((all) =>
-        all.map((g) => (g.id === id ? { ...g, name: trimmed.slice(0, 80) } : g)),
-      )
-      const { error: failed } = await supabase
-        .from('project_groups')
-        .update({ name: trimmed.slice(0, 80) })
-        .eq('id', id)
-      if (failed) {
-        setGroups(previous)
-        setError(failed.message)
-      }
-    },
-    [supabase, groups],
-  )
-
-  /** Removing a folder keeps the lists in it; they simply move back out. */
-  const deleteGroup = useCallback(
-    async (id: string) => {
-      const previousGroups = groups
-      const previousMembers = members
-      setGroups((all) => all.filter((g) => g.id !== id))
-      setMembers((all) =>
-        all.map((m) => (m.group_id === id ? { ...m, group_id: null } : m)),
-      )
-      const { error: failed } = await supabase
-        .from('project_groups')
-        .delete()
-        .eq('id', id)
-      if (failed) {
-        setGroups(previousGroups)
-        setMembers(previousMembers)
-        setError(failed.message)
-      }
-    },
-    [supabase, groups, members],
-  )
-
-  /**
-   * File a list in one of your folders.
-   *
-   * Through a function rather than an update, because members have no update
-   * policy on their own membership row at all — one that let them write
-   * group_id would also let them write role.
-   */
-  const setProjectGroup = useCallback(
-    async (projectId: string, groupId: string | null) => {
-      const previous = members
-      setMembers((all) =>
-        all.map((m) =>
-          m.project_id === projectId && m.user_id === userId
-            ? { ...m, group_id: groupId }
-            : m,
-        ),
-      )
-      const { error: failed } = await supabase.rpc('set_my_group', {
-        p_project: projectId,
-        p_group: groupId,
-      })
-      if (failed) {
-        setMembers(previous)
-        setError(failed.message)
-      }
-    },
-    [supabase, members, userId],
-  )
-
   // --- notes ---------------------------------------------------------------
 
   const addNote = useCallback(
@@ -1683,7 +1581,7 @@ export function Workspace({
 
       const { data, error } = await supabase
         .from('projects')
-        .insert({ user_id: userId, name, color })
+        .insert({ user_id: userId, name, color, is_shared: false })
         .select()
         .single()
 
@@ -1693,6 +1591,49 @@ export function Workspace({
       }
       setProjects((prev) => [...prev, data as Project])
       setEnteringProjectId((data as Project).id)
+    },
+    [supabase, userId, projects],
+  )
+
+  /**
+   * Make a shared oof, open it, and open the invite panel on top of it.
+   *
+   * The three happen together on purpose. A shared list with nobody in it is
+   * not yet the thing you asked for, so naming it leads straight to the only
+   * question that matters next, rather than leaving you on an empty page to
+   * work out where invitations live.
+   *
+   * The owner membership row is written by a trigger in 005, so it does not
+   * exist in the response to this insert. It is read back before the panel
+   * opens: the panel lists who is on the list, and opening it on an empty
+   * list would say, wrongly, that you are not on your own.
+   */
+  const createSharedOof = useCallback(
+    async (name: string) => {
+      const color = nextColor(projects.map((p) => p.color))
+
+      const { data, error } = await supabase
+        .from('projects')
+        .insert({ user_id: userId, name, color, is_shared: true })
+        .select()
+        .single()
+
+      if (error) {
+        setError(`Could not create that shared oof — ${error.message}`)
+        return
+      }
+
+      const project = data as Project
+      setProjects((prev) => [...prev, project])
+
+      const { data: rows } = await supabase
+        .from('project_members')
+        .select('*')
+        .eq('project_id', project.id)
+      if (rows) setMembers((all) => [...all, ...(rows as ProjectMember[])])
+
+      setView({ kind: 'project', projectId: project.id })
+      setInviteOpenFor(project.id)
     },
     [supabase, userId, projects],
   )
@@ -1775,6 +1716,21 @@ export function Workspace({
   }
   const title = TITLES[view.kind]
 
+  /**
+   * The list being looked at, when it is a shared oof.
+   *
+   * Sharing lives in the page header now rather than in the cockpit below it,
+   * because who is on a list is part of what the list *is* — the same reason
+   * the title says the name. On an ordinary project this is null and the
+   * header is exactly what it was.
+   */
+  const sharedView = view.kind === 'project' && project?.is_shared ? project : null
+  const sharedViewMembers = useMemo(
+    () => (sharedView ? members.filter((m) => m.project_id === sharedView.id) : []),
+    [members, sharedView],
+  )
+  const sharedViewOwner = Boolean(sharedView && scope.ownedProjectIds.has(sharedView.id))
+
   /** The three screens that draw themselves. No capture bar, no count, no list. */
   const ownScreen =
     view.kind === 'graveyard' || view.kind === 'sweep' || view.kind === 'wrapped'
@@ -1847,11 +1803,9 @@ export function Workspace({
         view={view}
         onSelect={selectView}
         projects={projects}
-        groups={groups}
         sharedProjectIds={scope.sharedProjectIds}
         ownedProjectIds={scope.ownedProjectIds}
         unseenProjectIds={unseenProjectIds}
-        groupOf={groupOf}
         counts={counts}
         killsThisWeek={killsThisWeek}
         email={email}
@@ -1861,12 +1815,9 @@ export function Workspace({
         onCycleTheme={cycleTheme}
         onToggleMute={toggleMute}
         onCreateProject={createProject}
+        onCreateSharedOof={createSharedOof}
         onUpdateProject={updateProject}
         onDeleteProject={deleteProject}
-        onCreateGroup={createGroup}
-        onRenameGroup={renameGroup}
-        onDeleteGroup={deleteGroup}
-        onSetProjectGroup={setProjectGroup}
         onSignOut={signOut}
       />
 
@@ -1917,22 +1868,88 @@ export function Workspace({
             </p>
           ) : null}
 
-          <header className="view-header">
-            <h1 className="view-title">{title}</h1>
-            {/* `detail` is the browser's own click counter, so a triple-click
-                needs no timers of our own. */}
-            {/* Wrapped is a card, not a list — there is nothing here to
-                count, and "0 open" beside it reads as a bug. */}
-            {view.kind === 'wrapped' ? null : (
-              <span
-                className="view-count"
-                onClick={(e) => {
-                  if (e.detail === 3) setShowLifetime(true)
-                }}
-              >
-                <span className="num">{count}</span> {countWord}
-              </span>
-            )}
+          <header className="view-header" data-shared={sharedView ? 'true' : undefined}>
+            <div className="view-headline">
+              {/* Says what kind of page this is before it says which one.
+                  Without it the only thing marking a shared list apart from a
+                  project is the faces, and those are easy to miss. */}
+              {sharedView ? (
+                <span className="view-kicker">
+                  <PeopleIcon />
+                  {sharedCopy.kicker}
+                </span>
+              ) : null}
+
+              <div className="view-title-row">
+                <h1 className="view-title">{title}</h1>
+                {/* `detail` is the browser's own click counter, so a triple-click
+                    needs no timers of our own. */}
+                {/* Wrapped is a card, not a list — there is nothing here to
+                    count, and "0 open" beside it reads as a bug. */}
+                {view.kind === 'wrapped' ? null : (
+                  <span
+                    className="view-count"
+                    onClick={(e) => {
+                      if (e.detail === 3) setShowLifetime(true)
+                    }}
+                  >
+                    <span className="num">{count}</span> {countWord}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {sharedView ? (
+              <div className="view-people">
+                <span
+                  className="face-pile"
+                  aria-label={sharedCopy.sharedWith(
+                    sharedViewMembers.filter((m) => m.status === 'active').length,
+                  )}
+                >
+                  {sharedViewMembers
+                    .filter((m) => m.status === 'active' && m.user_id)
+                    .map((member) => (
+                      <span
+                        className="share-avatar"
+                        key={member.id}
+                        title={people.get(member.user_id as string)?.label}
+                      >
+                        {people.get(member.user_id as string)?.initials ?? '?'}
+                      </span>
+                    ))}
+                </span>
+
+                {/* Owner only. Seeing who else is on a list you share is not a
+                    privilege; changing it is. */}
+                {sharedViewOwner ? (
+                  <button
+                    className="cockpit-share"
+                    aria-expanded={inviteOpenFor === sharedView.id}
+                    onClick={() =>
+                      setInviteOpenFor((open) =>
+                        open === sharedView.id ? null : sharedView.id,
+                      )
+                    }
+                  >
+                    <InviteIcon />
+                    {sharedCopy.share}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {sharedView && inviteOpenFor === sharedView.id ? (
+              <SharePanel
+                projectName={sharedView.name}
+                members={sharedViewMembers}
+                people={people}
+                isOwner={sharedViewOwner}
+                onInvite={(address) => inviteMember(sharedView.id, address)}
+                onRemove={removeMember}
+                onClose={() => setInviteOpenFor(null)}
+              />
+            ) : null}
           </header>
 
           {avalanche ? <p className="avalanche">{avalanche}</p> : null}
@@ -2033,12 +2050,8 @@ export function Workspace({
                   key={project.id}
                   project={project}
                   tasks={tasks.filter((t) => t.project_id === project.id)}
-                  members={members.filter((m) => m.project_id === project.id)}
-                  people={people}
                   isOwner={scope.ownedProjectIds.has(project.id)}
                   isShared={scope.sharedProjectIds.has(project.id)}
-                  onInvite={(address) => inviteMember(project.id, address)}
-                  onRemoveMember={removeMember}
                   query={query}
                   onQuery={setQuery}
                   onStatus={(line) => setStatusLine(project.id, line)}

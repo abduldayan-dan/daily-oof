@@ -281,13 +281,13 @@ export const nav = {
     `delete “${name}”? its tasks are kept and simply lose their project.`,
   projectSave: 'save',
 
-  /** Shared lists and the folders they sit in. */
-  newGroup: '+ new group',
-  newGroupPlaceholder: 'group name',
-  groupRename: 'rename',
-  groupDelete: 'remove group',
-  groupDeleteWarning: (name: string) =>
-    `remove the “${name}” folder? the lists inside it stay, they just move back out.`,
+  /** The fixed shared-oofs section. Not a folder you make — always there. */
+  sharedOofs: 'shared oofs',
+  sharedOofsExpand: 'Show your shared oofs',
+  sharedOofsCollapse: 'Hide your shared oofs',
+  newSharedOof: 'new shared oof',
+  newSharedOofPlaceholder: 'name it',
+  newSharedOofHint: 'enter to create, then invite',
   newActivity: 'new activity',
   newActivityLabel: 'something new since you last looked',
 } as const
@@ -435,16 +435,19 @@ export const auth = {
  * being given work.
  */
 export const shared = {
-  // --- the share panel ---------------------------------------------------
-  share: 'share',
-  shareLabel: (name: string) => `Share “${name}”`,
-  shareHeading: 'who else suffers',
+  // --- the shared list, and the panel that invites to it -----------------
+  kicker: 'shared oof',
+  share: 'invite',
+  shareLabel: (name: string) => `Invite to “${name}”`,
+  shareHeading: "who's in on this?",
+  shareSub: 'misery loves company. pick it carefully.',
   sharedWith: (n: number) => (n === 1 ? 'just you, for now' : `${n} people`),
-  shareHint: 'they need an arbisoft google account. tell them yourself — oof sends no email.',
-  invitePlaceholder: 'name@arbisoft.com',
-  inviteSend: 'invite',
-  inviteSending: 'inviting…',
-  invitePending: 'waiting for them to sign in',
+  shareHint:
+    'no emails get sent. tell them yourself, and they\u2019ll get the invitation next time they open oof.',
+  invitePlaceholder: 'their work email',
+  inviteSend: 'add',
+  inviteSending: 'adding…',
+  invitePending: "invited, hasn't opened oof yet",
   inviteOwner: 'owner',
   inviteRemove: 'remove',
   inviteRemoveLabel: (who: string) => `Remove ${who} from this list`,
@@ -468,11 +471,22 @@ export const shared = {
   assignNotMember: (who: string) => `${who} is not on this list.`,
   assignFailed: 'could not hand that over',
   fromList: (name: string) => name,
+  addedBy: (who: string) => `added by ${who}`,
+  addedByYou: 'added by you',
+
+  // --- a shared list with nothing in it yet ------------------------------
+  emptyTitle: 'nothing to dread yet.',
+  emptyHint: 'add the first oof up top. type @name to hand it straight to them.',
+  capturePlaceholder: 'what are you avoiding together?',
+  captureAssign: '@ assign',
 
   // --- notes -------------------------------------------------------------
   notes: 'notes',
   notesOpen: (n: number) =>
     n === 0 ? 'say something' : n === 1 ? '1 note' : `${n} notes`,
+  /** On a shared row, where it is a fact about the task rather than a prompt. */
+  notesCount: (n: number) =>
+    n === 0 ? 'no notes' : n === 1 ? '1 note' : `${n} notes`,
   notesPlaceholder: 'say something',
   notesSend: 'add',
   notesEmpty: 'nothing said yet.',
@@ -480,6 +494,8 @@ export const shared = {
   notesDeleteLabel: 'Delete this note',
   notesFailed: 'could not add that note',
   notesYou: 'you',
+  notesCopy: 'Copy notes',
+  notesCopied: 'copied',
 
   // --- the invitation ----------------------------------------------------
   // Shown once per list, per member. The owner never sees it.

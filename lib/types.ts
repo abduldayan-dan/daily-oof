@@ -4,6 +4,14 @@ export type Project = {
   name: string
   color: string
   archived: boolean
+  /**
+   * A shared oof rather than a project of your own.
+   *
+   * Set when the list is made, not inferred from who is on it: a list you have
+   * made and not yet invited anybody to is still a shared oof, and nothing
+   * should change category because of what somebody else did.
+   */
+  is_shared: boolean
   created_at: string
   /** One editable line saying where this project actually stands. */
   status_line: string | null

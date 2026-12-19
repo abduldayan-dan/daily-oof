@@ -3,11 +3,17 @@
 import { useEffect, useState } from 'react'
 
 import { PROJECT_COLORS, normaliseColor, type ProjectColor } from '@/lib/colors'
-import { storeTheRestOpen, storedTheRestOpen } from '@/lib/eggs'
+import {
+  storeSharedOpen,
+  storeTheRestOpen,
+  storedSharedOpen,
+  storedTheRestOpen,
+} from '@/lib/eggs'
 import { fun, graveyard, nav, sweep } from '@/lib/copy'
-import type { Project, ProjectGroup, View } from '@/lib/types'
+import type { Project, View } from '@/lib/types'
 
 import { Brand } from './brand'
+import { PeopleIcon } from './share-panel'
 
 type Counts = {
   all: number
@@ -23,11 +29,9 @@ export function Sidebar({
   view,
   onSelect,
   projects,
-  groups,
   sharedProjectIds,
   ownedProjectIds,
   unseenProjectIds,
-  groupOf,
   counts,
   killsThisWeek,
   email,
@@ -37,25 +41,19 @@ export function Sidebar({
   onCycleTheme,
   onToggleMute,
   onCreateProject,
+  onCreateSharedOof,
   onUpdateProject,
   onDeleteProject,
-  onCreateGroup,
-  onRenameGroup,
-  onDeleteGroup,
-  onSetProjectGroup,
   onSignOut,
 }: {
   view: View
   onSelect: (view: View) => void
   projects: Project[]
-  groups: ProjectGroup[]
-  /** Projects with somebody else on them. */
+  /** Lists made as shared oofs, whether or not anybody has accepted yet. */
   sharedProjectIds: ReadonlySet<string>
   ownedProjectIds: ReadonlySet<string>
   /** Shared lists with something new in them since you last looked. */
   unseenProjectIds: ReadonlySet<string>
-  /** Which of your folders a list is filed in, if any. */
-  groupOf: (projectId: string) => string | null
   counts: Counts
   killsThisWeek: number
   email: string
@@ -65,26 +63,23 @@ export function Sidebar({
   onCycleTheme: () => void
   onToggleMute: () => void
   onCreateProject: (name: string) => void
+  /** Makes the list, opens it, and opens the invite panel on top of it. */
+  onCreateSharedOof: (name: string) => void
   onUpdateProject: (id: string, patch: Partial<Project>) => void
   onDeleteProject: (id: string) => void
-  onCreateGroup: (name: string) => Promise<string | null>
-  onRenameGroup: (id: string, name: string) => void
-  onDeleteGroup: (id: string) => void
-  onSetProjectGroup: (projectId: string, groupId: string | null) => void
   onSignOut: () => void
 }) {
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [addingGroup, setAddingGroup] = useState(false)
-  const [groupName, setGroupName] = useState('')
-  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
+  const [addingShared, setAddingShared] = useState(false)
+  const [sharedName, setSharedName] = useState('')
 
-  async function submitGroup() {
-    const trimmed = groupName.trim()
-    setGroupName('')
-    setAddingGroup(false)
-    if (trimmed) await onCreateGroup(trimmed)
+  function submitShared() {
+    const trimmed = sharedName.trim()
+    setSharedName('')
+    setAddingShared(false)
+    if (trimmed) onCreateSharedOof(trimmed.slice(0, 80))
   }
 
   // Open is what the server renders, and the stored preference is applied
@@ -92,9 +87,11 @@ export function Sidebar({
   // avoids a frame of flicker, and in fact mismatches hydration — React
   // discards the tree and rebuilds it, which is the louder failure.
   const [restOpen, setRestOpen] = useState(true)
+  const [sharedOpen, setSharedOpen] = useState(true)
 
   useEffect(() => {
     setRestOpen(storedTheRestOpen())
+    setSharedOpen(storedSharedOpen())
   }, [])
 
   // Being on a view you cannot see in the nav is disorienting, so the section
@@ -108,6 +105,12 @@ export function Sidebar({
     const next = !restOpen
     setRestOpen(next)
     storeTheRestOpen(next)
+  }
+
+  function toggleShared() {
+    const next = !sharedOpen
+    setSharedOpen(next)
+    storeSharedOpen(next)
   }
 
   function submit() {
@@ -127,14 +130,11 @@ export function Sidebar({
       <ProjectEditor
         key={project.id}
         project={project}
-        groups={groups}
-        groupId={groupOf(project.id)}
         canRename={!sharedProjectIds.has(project.id) || ownedProjectIds.has(project.id)}
         onSave={(patch) => {
           onUpdateProject(project.id, patch)
           setEditingId(null)
         }}
-        onGroup={(groupId) => onSetProjectGroup(project.id, groupId)}
         onDelete={() => {
           onDeleteProject(project.id)
           setEditingId(null)
@@ -180,13 +180,17 @@ export function Sidebar({
       </div>
     )
 
-  // Lists you have filed go under their folder; everything else stays loose
-  // at the top, so a sidebar nobody has organised looks exactly as it did.
-  const ungrouped = projects.filter((p) => groupOf(p.id) == null)
-  const grouped = groups.map((group) => ({
-    group,
-    lists: projects.filter((p) => groupOf(p.id) === group.id),
-  }))
+  // Two kinds of list, and which one a list is was decided when it was made.
+  // Nothing moves between these on its own.
+  const ownProjects = projects.filter((p) => !sharedProjectIds.has(p.id))
+  const sharedOofs = projects.filter((p) => sharedProjectIds.has(p.id))
+
+  // Being on a list you cannot see in the nav is disorienting, so the section
+  // opens itself when one of its own lists is current — the same courtesy
+  // "the rest" gets, and the stored preference is left alone.
+  const sharedIsCurrent =
+    view.kind === 'project' && sharedProjectIds.has(view.projectId)
+  const showShared = sharedOpen || sharedIsCurrent || addingShared
 
   return (
     <nav className="sidebar" aria-label="Views and projects">
@@ -221,7 +225,7 @@ export function Sidebar({
       <div className="sidebar-section">
         <p className="sidebar-label">{nav.projects}</p>
 
-        {ungrouped.map(renderProject)}
+        {ownProjects.map(renderProject)}
 
         {adding ? (
           <input
@@ -251,77 +255,70 @@ export function Sidebar({
         )}
       </div>
 
-      {/* Folders. Each person files the same shared list wherever suits them,
-          so these are personal: Dan's "interiors source" is invisible to
-          everybody else on the lists inside it. */}
-      {grouped.map(({ group, lists }) => (
-        <div className="sidebar-section" key={group.id}>
-          {renamingGroupId === group.id ? (
-            <input
-              className="attr-control"
-              autoFocus
-              maxLength={80}
-              aria-label="Folder name"
-              defaultValue={group.name}
-              onBlur={(e) => {
-                onRenameGroup(group.id, e.target.value)
-                setRenamingGroupId(null)
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') e.currentTarget.blur()
-                if (e.key === 'Escape') setRenamingGroupId(null)
-              }}
-            />
-          ) : (
-            <div className="sidebar-group-head">
-              <p className="sidebar-label">{group.name}</p>
-              <button
-                className="nav-edit"
-                aria-label={`Rename the ${group.name} folder`}
-                onClick={() => setRenamingGroupId(group.id)}
-              >
-                <PencilIcon />
-              </button>
-              <button
-                className="nav-edit"
-                aria-label={`Remove the ${group.name} folder`}
-                onClick={() => onDeleteGroup(group.id)}
-              >
-                <CrossIcon />
-              </button>
-            </div>
-          )}
-          {lists.map(renderProject)}
-        </div>
-      ))}
-
+      {/* Shared oofs. A fixed section, not a folder anybody made: every list
+          you own or are on, in one place, so "what do other people expect of
+          me" is answerable without hunting. It collapses, because on a quiet
+          day you should be able to put it away. */}
       <div className="sidebar-section">
-        {addingGroup ? (
-          <input
-            className="attr-control"
-            autoFocus
-            maxLength={80}
-            placeholder={nav.newGroupPlaceholder}
-            aria-label="New folder name"
-            value={groupName}
-            onChange={(e) => setGroupName(e.target.value)}
-            onBlur={submitGroup}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') submitGroup()
-              if (e.key === 'Escape') {
-                setGroupName('')
-                setAddingGroup(false)
-              }
-            }}
-          />
-        ) : (
-          <button className="nav-item" onClick={() => setAddingGroup(true)}>
-            <span className="nav-dot-slot" aria-hidden="true">
-              <PlusIcon />
-            </span>
-            <span className="nav-name">{nav.newGroup}</span>
-          </button>
-        )}
+        <button
+          className="sidebar-disclosure"
+          aria-expanded={showShared}
+          aria-controls="sidebar-shared-oofs"
+          aria-label={showShared ? nav.sharedOofsCollapse : nav.sharedOofsExpand}
+          onClick={toggleShared}
+        >
+          <span className="nav-icon" aria-hidden="true">
+            <ChevronIcon open={showShared} />
+          </span>
+          <span className="nav-name">{nav.sharedOofs}</span>
+        </button>
+
+        <div id="sidebar-shared-oofs" hidden={!showShared}>
+          {sharedOofs.map(renderProject)}
+
+          {addingShared ? (
+            <div className="shared-new">
+              <input
+                className="attr-control"
+                autoFocus
+                maxLength={80}
+                placeholder={nav.newSharedOofPlaceholder}
+                aria-label="Name the shared oof"
+                value={sharedName}
+                onChange={(e) => setSharedName(e.target.value)}
+                /* No submit on blur, unlike a project. This one has a
+                   consequence beyond itself — it opens the invite panel — so
+                   clicking away cancels rather than creates. */
+                onBlur={() => {
+                  setSharedName('')
+                  setAddingShared(false)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') submitShared()
+                  if (e.key === 'Escape') {
+                    setSharedName('')
+                    setAddingShared(false)
+                  }
+                }}
+              />
+              <p className="shared-new-hint">{nav.newSharedOofHint}</p>
+            </div>
+          ) : (
+            <button
+              className="nav-item"
+              onClick={() => {
+                setSharedOpen(true)
+                storeSharedOpen(true)
+                setAddingShared(true)
+              }}
+            >
+              <span className="nav-dot-slot" aria-hidden="true">
+                <PlusIcon />
+              </span>
+              <span className="nav-name">{nav.newSharedOof}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Three views you visit on purpose, not daily, so they fold away.
@@ -444,41 +441,6 @@ function ChevronIcon({ open }: { open: boolean }) {
 }
 
 /** Two figures: a list with somebody else on it. */
-function PeopleIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="5" cy="4.6" r="2.1" />
-      <path d="M1.4 12c0-2.1 1.6-3.6 3.6-3.6s3.6 1.5 3.6 3.6" />
-      <circle cx="10" cy="5.2" r="1.7" />
-      <path d="M9.4 8.5c1.9 0 3.2 1.3 3.2 3.2" />
-    </svg>
-  )
-}
-
-function CrossIcon() {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 14 14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-    >
-      <path d="M3 3l8 8M11 3l-8 8" />
-    </svg>
-  )
-}
 
 /** "abdul.dayan@arbisoft.com" becomes "AD". */
 function initials(email: string): string {
@@ -528,21 +490,15 @@ function NavItem({
 
 function ProjectEditor({
   project,
-  groups,
-  groupId,
   canRename,
   onSave,
-  onGroup,
   onDelete,
   onCancel,
 }: {
   project: Project
-  groups: ProjectGroup[]
-  groupId: string | null
   /** False on a shared list you are only a member of: renaming is the owner's. */
   canRename: boolean
   onSave: (patch: Partial<Project>) => void
-  onGroup: (groupId: string | null) => void
   onDelete: () => void
   onCancel: () => void
 }) {
@@ -571,24 +527,6 @@ function ProjectEditor({
           if (e.key === 'Escape') onCancel()
         }}
       />
-
-      {/* Where this list sits in your own sidebar. Shown whenever there is
-          anywhere to put it, shared or not — a folder is just furniture. */}
-      {groups.length > 0 ? (
-        <select
-          className="attr-control"
-          aria-label="Folder"
-          value={groupId ?? ''}
-          onChange={(e) => onGroup(e.target.value || null)}
-        >
-          <option value="">{nav.projects}</option>
-          {groups.map((group) => (
-            <option key={group.id} value={group.id}>
-              {group.name}
-            </option>
-          ))}
-        </select>
-      ) : null}
 
       <div className="swatch-grid" role="group" aria-label="Project colour">
         {PROJECT_COLORS.map((c) => (

@@ -3,7 +3,6 @@ import { notFound } from 'next/navigation'
 import { todayISO } from '@/lib/dates'
 import type {
   Project,
-  ProjectGroup,
   ProjectMember,
   Task,
   TaskNote,
@@ -49,11 +48,15 @@ function stamp(offsetDays: number) {
 }
 
 const U = '00000000-0000-4000-8000-0000000000'
+const AREEJ = `${U}99`
 
 const projects: Project[] = [
-  { id: `${U}a1`, user_id: `${U}00`, name: 'Onboarding', color: 'sky', archived: false, created_at: '2026-01-01', status_line: 'waiting on client feedback for v2 flows', status_updated_at: stamp(-6) },
-  { id: `${U}a2`, user_id: `${U}00`, name: 'Design system', color: 'mint', archived: false, created_at: '2026-01-02', status_line: null, status_updated_at: null },
-  { id: `${U}a3`, user_id: `${U}00`, name: 'Q4 release', color: 'salmon', archived: false, created_at: '2026-01-03', status_line: null, status_updated_at: null },
+  { id: `${U}a1`, user_id: `${U}00`, name: 'Onboarding', color: 'sky', archived: false, is_shared: false, created_at: '2026-01-01', status_line: 'waiting on client feedback for v2 flows', status_updated_at: stamp(-6) },
+  { id: `${U}a2`, user_id: `${U}00`, name: 'Design system', color: 'mint', archived: false, is_shared: false, created_at: '2026-01-02', status_line: null, status_updated_at: null },
+  { id: `${U}a3`, user_id: `${U}00`, name: 'Q4 release', color: 'salmon', archived: false, is_shared: true, created_at: '2026-01-03', status_line: null, status_updated_at: null },
+  /* A shared oof with nothing in it yet, so the empty state is reachable
+     without emptying the other one. */
+  { id: `${U}a4`, user_id: `${U}00`, name: 'IS ft. Areej', color: 'plum', archived: false, is_shared: true, created_at: '2026-01-04', status_line: null, status_updated_at: null },
 ]
 
 const base = {
@@ -80,10 +83,14 @@ const base = {
 const tasks: Task[] = [
   // fresh
   { ...base, id: `${U}01`, project_id: `${U}a1`, title: 'Audit checkout flow against the design system', due_date: iso(-3), priority: true, position: 1000, created_at: stamp(-1), last_touched_at: stamp(-1) },
-  { ...base, id: `${U}02`, project_id: `${U}a3`, title: 'QA settings screen on mobile — 320px breakpoint', due_date: iso(-1), priority: true, position: 2000, created_at: stamp(0), last_touched_at: stamp(0) },
+  { ...base, id: `${U}02`, project_id: `${U}a3`, title: 'QA settings screen on mobile — 320px breakpoint', due_date: iso(-1), priority: true, position: 2000, created_at: stamp(0), last_touched_at: stamp(0), assignee_id: AREEJ },
+  /* Three shapes a shared row can take: handed to somebody else, handed
+     to you by somebody else, and sitting there unclaimed. */
+  { ...base, id: `${U}13`, project_id: `${U}a3`, title: 'holiday reel: snowy, cozy, european aesthetic', due_date: null, priority: false, position: 2500, created_at: stamp(-2), last_touched_at: stamp(-2), created_by: AREEJ, user_id: AREEJ, assignee_id: `${U}00` },
+  { ...base, id: `${U}14`, project_id: `${U}a3`, title: 'cold email draft for florida designers', due_date: null, priority: false, position: 2600, created_at: stamp(-3), last_touched_at: stamp(-3) },
   { ...base, id: `${U}03`, project_id: null, title: 'Redesign the empty state for search results', due_date: iso(0), priority: null, position: 3000, created_at: stamp(-2), last_touched_at: stamp(-2) },
   // a future due date holds the clock: touched two weeks ago, still fresh
-  { ...base, id: `${U}04`, project_id: `${U}a2`, title: 'Spacing pass on the nav PR', due_date: iso(2), priority: false, position: 4000, created_at: stamp(-14), last_touched_at: stamp(-14), notes: 'Check the 8px grid on the dropdown.' },
+  { ...base, id: `${U}04`, project_id: `${U}a2`, title: 'Spacing pass on the nav PR', due_date: iso(2), priority: false, position: 4000, created_at: stamp(-14), last_touched_at: stamp(-14), notes: 'Check the 8px grid on the dropdown.\n\nThe menu item padding is 6px top and bottom, which puts the text off the grid by two. Either the padding goes to 8 and the row grows to 36, or the row stays at 32 and the type drops to 13. Ask before changing the row height — the nav is measured against it in four other places.\n\nAlso: the focus ring is clipped by the overflow on the scroll container. Separate problem, same PR.' },
   // stale (4d)
   { ...base, id: `${U}05`, project_id: `${U}a1`, title: 'Write alt text for the illustration set', due_date: null, priority: null, position: 5000, created_at: stamp(-4), last_touched_at: stamp(-4) },
   // rotting (9d) — roast on hover
@@ -111,7 +118,6 @@ const tasks: Task[] = [
    a second Google account.
    -------------------------------------------------------------------------- */
 
-const AREEJ = `${U}99`
 
 /**
  * Minutes ago, not days.
@@ -125,14 +131,11 @@ function minutesAgo(n: number): string {
   return new Date(Date.now() - n * 60_000).toISOString()
 }
 
-const groups: ProjectGroup[] = [
-  { id: `${U}g1`, user_id: `${U}00`, name: 'interiors source', position: 1000, created_at: '2026-01-01' },
-]
-
 const members: ProjectMember[] = [
   // Your own projects. Every project has an owner row, which is what makes
   // sharing possible at all.
   { id: `${U}m1`, project_id: `${U}a1`, user_id: `${U}00`, invited_email: 'dan@yourcompany.com', role: 'owner', status: 'active', group_id: null, last_seen_at: null, welcomed_at: stamp(-30), created_at: '2026-01-01' },
+  { id: `${U}m0`, project_id: `${U}a4`, user_id: `${U}00`, invited_email: 'dan@yourcompany.com', role: 'owner', status: 'active', group_id: null, last_seen_at: null, welcomed_at: stamp(-30), created_at: '2026-01-04' },
   { id: `${U}m2`, project_id: `${U}a2`, user_id: `${U}00`, invited_email: 'dan@yourcompany.com', role: 'owner', status: 'active', group_id: null, last_seen_at: null, welcomed_at: stamp(-30), created_at: '2026-01-02' },
   // The shared one, filed in a folder, with an unseen change on it.
   { id: `${U}m3`, project_id: `${U}a3`, user_id: `${U}00`, invited_email: 'dan@yourcompany.com', role: 'owner', status: 'active', group_id: `${U}g1`, last_seen_at: stamp(-9), welcomed_at: stamp(-30), created_at: '2026-01-03' },
@@ -172,7 +175,6 @@ export default async function DesignPreviewPage({
       initialTasks={tasks}
       initialProjects={projects}
       initialMembers={showInvite ? asInvitee : members}
-      initialGroups={groups}
       initialNotes={notes}
       allowedDomains={[]}
       initialToday={todayISO()}

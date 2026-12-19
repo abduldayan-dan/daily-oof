@@ -10,9 +10,8 @@ import {
   weekStartISO,
 } from '@/lib/dates'
 import { isLive, selectHandedOff } from '@/lib/sort'
-import type { Project, ProjectMember, Task } from '@/lib/types'
+import type { Project, Task } from '@/lib/types'
 
-import { SharePanel, type Person } from './share-panel'
 import type { SharedRow } from './task-row'
 import { TaskList } from './task-list'
 
@@ -45,35 +44,25 @@ type RowProps = {
 export function ProjectCockpit({
   project,
   tasks,
-  members,
-  people,
   isOwner,
   isShared,
   query,
   onQuery,
   onStatus,
   onTakeBack,
-  onInvite,
-  onRemoveMember,
   ...row
 }: RowProps & {
   project: Project
   /** Every task in this project, in whatever state. */
   tasks: Task[]
-  /** Every membership on this list, pending ones included. */
-  members: ProjectMember[]
-  people: Map<string, Person>
   isOwner: boolean
-  /** Somebody else is on it. A list of one is just a project. */
+  /** A shared oof rather than a project of your own. */
   isShared: boolean
   query: string
   onQuery: (value: string) => void
   onStatus: (line: string | null) => void
   onTakeBack: (id: string) => void
-  onInvite: (email: string) => Promise<boolean>
-  onRemoveMember: (memberId: string) => void
 }) {
-  const [sharing, setSharing] = useState(false)
   const { todayIso } = row
 
   /**
@@ -135,45 +124,8 @@ export function ProjectCockpit({
     return weeks
   }, [tasks, query, todayIso])
 
-  const active = members.filter((m) => m.status === 'active' && m.user_id)
-
   return (
     <div className="cockpit">
-      {/* Who can see this, and the way in to changing it. Shown on every
-          project: a list of one is where sharing starts. */}
-      <div className="cockpit-people">
-        {isShared ? (
-          <span className="face-pile" aria-label={sharedCopy.sharedWith(active.length)}>
-            {active.map((member) => (
-              <span className="share-avatar" key={member.id} title={
-                member.user_id ? people.get(member.user_id)?.label : undefined
-              }>
-                {member.user_id ? (people.get(member.user_id)?.initials ?? '?') : '?'}
-              </span>
-            ))}
-          </span>
-        ) : null}
-        <button
-          className="cockpit-share"
-          aria-expanded={sharing}
-          onClick={() => setSharing((open) => !open)}
-        >
-          {sharedCopy.share}
-        </button>
-      </div>
-
-      {sharing ? (
-        <SharePanel
-          projectName={project.name}
-          members={members}
-          people={people}
-          isOwner={isOwner}
-          onInvite={onInvite}
-          onRemove={onRemoveMember}
-          onClose={() => setSharing(false)}
-        />
-      ) : null}
-
       {/* Only the owner writes the status line: it is the list's own account
           of itself, not a comment anybody can overwrite. */}
       <StatusLine
@@ -192,7 +144,14 @@ export function ProjectCockpit({
         </div>
 
         {open.length === 0 ? (
-          <p className="cockpit-empty">{copy.openEmpty}</p>
+          isShared ? (
+            <div className="shared-empty">
+              <p className="shared-empty-title">{sharedCopy.emptyTitle}</p>
+              <p className="shared-empty-hint">{sharedCopy.emptyHint}</p>
+            </div>
+          ) : (
+            <p className="cockpit-empty">{copy.openEmpty}</p>
+          )
         ) : (
           <TaskList tasks={open} {...row} />
         )}

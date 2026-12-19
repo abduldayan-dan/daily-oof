@@ -4,7 +4,6 @@ import { allowedDomains } from '@/lib/auth/allowed-domains'
 import { todayISO } from '@/lib/dates'
 import type {
   Project,
-  ProjectGroup,
   ProjectMember,
   Task,
   TaskNote,
@@ -40,7 +39,7 @@ export default async function Home() {
   // Which of these rows reach which view is a separate question, answered by
   // the scope in lib/sort.ts. Being allowed to see a task and that task
   // belonging in your today are not the same thing.
-  const [tasks, projects, members, groups, notes] = await Promise.all([
+  const [tasks, projects, members, notes] = await Promise.all([
     supabase
       .from('tasks')
       .select('*')
@@ -57,11 +56,6 @@ export default async function Home() {
       .from('project_members')
       .select('*')
       .order('created_at', { ascending: true }),
-    supabase
-      .from('project_groups')
-      .select('*')
-      .order('position', { ascending: true, nullsFirst: false })
-      .order('created_at', { ascending: true }),
     // Every note on every task you can see. They are short and there are few
     // of them per task; the row count a thread adds is far smaller than the
     // task list it hangs off.
@@ -76,7 +70,6 @@ export default async function Home() {
       initialTasks={(tasks.data as Task[]) ?? []}
       initialProjects={(projects.data as Project[]) ?? []}
       initialMembers={(members.data as ProjectMember[]) ?? []}
-      initialGroups={(groups.data as ProjectGroup[]) ?? []}
       initialNotes={(notes.data as TaskNote[]) ?? []}
       /* Rot is rendered into this HTML, so the client's first paint has to
          agree with it about what day it is. See app/use-today.ts. */

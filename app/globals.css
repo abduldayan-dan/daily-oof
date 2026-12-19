@@ -601,6 +601,44 @@ button {
   flex-wrap: wrap;
 }
 
+/* A shared list puts the faces and the invite button on the right, and needs
+   somewhere for the invite panel to hang from. */
+.view-header[data-shared='true'] {
+  position: relative;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.view-headline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.view-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+/* Says what kind of page this is, above the name of the page. */
+.view-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--green-text);
+}
+
+.view-people {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex: none;
+}
+
 .view-title {
   font-family: var(--font-display);
   font-size: 44px;
@@ -1153,10 +1191,15 @@ input.task-title:focus {
   grid-column: 3 / -1;
 }
 
+/* Grows with its contents — see the layout effect in task-row.tsx. Scrolling
+   is off, deliberately: the height is driven from scrollHeight, so a scrollbar
+   here would mean the measurement had failed. resize is off for the same
+   reason, since a hand-dragged height is overwritten on the next keystroke. */
 .task-notes {
   width: 100%;
   min-height: 72px;
-  resize: vertical;
+  resize: none;
+  overflow-y: hidden;
   font: inherit;
   font-size: 13px;
   color: var(--text);
@@ -1169,6 +1212,48 @@ input.task-title:focus {
 
 .task-notes:focus {
   border-color: var(--green-text);
+}
+
+.task-notes-box {
+  position: relative;
+}
+
+/* Reserve the lane the button sits in, so a long line never runs underneath
+   it. Matched to the button's width plus the box's own padding. */
+.task-notes-box .task-notes {
+  padding-right: 48px;
+}
+
+/* A code-block copy button: quiet until wanted, 44px of target either way. */
+.notes-copy {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-item);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity var(--tick-ms) var(--ease-out),
+    color var(--tick-ms) var(--ease-out);
+}
+
+.notes-copy:hover,
+.notes-copy:focus-visible,
+.task-notes-box:hover .notes-copy {
+  opacity: 1;
+  color: var(--green-text);
+}
+
+.notes-copied {
+  color: var(--green-text);
 }
 
 .editor-row {
@@ -2384,25 +2469,21 @@ input.task-title[data-saved='true'] {
    rather than that file's hex, so the deliberate brand deviations stay.
    -------------------------------------------------------------------------- */
 
-/* A folder heading, with its two controls revealed on hover like a project's. */
-.sidebar-group-head {
+/* Naming a new shared oof, in place in the sidebar. The hint matters: this
+   field has a consequence beyond itself — Enter opens the invite panel — and
+   saying so beforehand is cheaper than surprising somebody with a dialog. */
+.shared-new {
   display: flex;
-  align-items: center;
-  gap: 2px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0;
 }
 
-.sidebar-group-head .sidebar-label {
-  flex: 1;
-  min-width: 0;
-}
-
-.sidebar-group-head .nav-edit {
-  opacity: 0;
-}
-
-.sidebar-group-head:hover .nav-edit,
-.sidebar-group-head:focus-within .nav-edit {
-  opacity: 1;
+.shared-new-hint {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--muted);
 }
 
 /* Something new in a shared list. This replaces notifications outright, so it
@@ -2417,13 +2498,6 @@ input.task-title[data-saved='true'] {
 }
 
 /* --- who is on a list ----------------------------------------------------- */
-
-.cockpit-people {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  min-height: 28px;
-}
 
 .face-pile {
   display: flex;
@@ -2452,47 +2526,89 @@ input.task-title[data-saved='true'] {
   letter-spacing: 0.01em;
 }
 
+/* Outline, not filled: inviting somebody is a deliberate act but not the
+   primary one on the page, and a second green button beside "add oof" would
+   compete with it. 44px tall, which is the touch target rather than a
+   decision about weight. */
 .cockpit-share {
   font-family: inherit;
   cursor: pointer;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--selected-border);
   border-radius: var(--r-item);
   background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  transition: color var(--tick-ms) var(--ease-out),
-    border-color var(--tick-ms) var(--ease-out);
+  color: var(--green-text);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background var(--tick-ms) var(--ease-out);
 }
 
 .cockpit-share:hover,
 .cockpit-share[aria-expanded='true'] {
-  color: var(--green-text);
-  border-color: var(--selected-border);
+  background: var(--selected-bg);
 }
 
+/* Hangs off the header rather than pushing the list down the page: opening it
+   should not move the thing you were reading. */
 .share-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 12px);
+  z-index: 4;
+  width: min(400px, calc(100vw - 2 * var(--sp-4)));
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  padding: var(--sp-4);
-  border: 1px solid var(--selected-border);
+  padding: 22px 22px 18px;
+  border: 1px solid var(--glass-border);
   border-radius: 12px;
-  background: var(--selected-bg);
+  background: var(--glass-solid);
+  box-shadow: var(--pop-shadow);
 }
 
 .share-head {
   display: flex;
-  align-items: center;
-  gap: var(--sp-2);
+  flex-direction: column;
+  gap: 4px;
 }
 
 .share-heading {
-  flex: 1;
   margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.share-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Name over state, so a pending invite can say both without a second column. */
+.share-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.share-state {
   font-size: 12px;
   color: var(--muted);
+}
+
+/* Dashed, because they are not here yet. */
+.share-avatar[data-pending='true'] {
+  background: transparent;
+  border: 1px dashed var(--selected-border);
 }
 
 .share-list {
@@ -2501,18 +2617,18 @@ input.task-title[data-saved='true'] {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
 }
 
+/* Ruled rather than spaced: a list of people reads as a list. */
 .share-row {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  min-height: 40px;
+  min-height: 48px;
+  border-top: 1px solid var(--line);
 }
 
 .share-name {
-  flex: 1;
   min-width: 0;
   font-size: 14px;
   white-space: nowrap;
@@ -2526,12 +2642,6 @@ input.task-title[data-saved='true'] {
   white-space: nowrap;
 }
 
-/* A pending invite is not a person on the list yet, and should not look like
-   one until they sign in. */
-.share-tag[data-pending='true'] {
-  font-style: italic;
-}
-
 .share-remove,
 .share-keep,
 .share-send,
@@ -2543,6 +2653,23 @@ input.task-title[data-saved='true'] {
   background: transparent;
   font-size: 12px;
   color: var(--muted);
+}
+
+.share-remove {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: var(--r-item);
+  display: grid;
+  place-items: center;
+}
+
+/* Once pressed it is words, and words need room rather than a square. */
+.share-remove[data-confirm='true'] {
+  width: auto;
+  height: auto;
+  padding: 0 4px;
+  display: inline;
 }
 
 .share-remove:hover,
@@ -2578,13 +2705,39 @@ input.task-title[data-saved='true'] {
   min-width: 0;
 }
 
-.share-send {
-  height: 36px;
-  padding: 0 14px;
+.share-email {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--field);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-item);
-  background: var(--green);
-  color: var(--on-green);
+  outline: none;
+}
+
+.share-email:focus {
+  border-color: var(--green-text);
+}
+
+.share-send {
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--selected-border);
+  border-radius: var(--r-item);
+  background: transparent;
+  color: var(--green-text);
+  font-size: 13px;
   font-weight: 500;
+  transition: background var(--tick-ms) var(--ease-out);
+}
+
+.share-send:hover:not(:disabled) {
+  background: var(--selected-bg);
 }
 
 .share-send:disabled {
@@ -2594,8 +2747,10 @@ input.task-title[data-saved='true'] {
 
 .share-hint {
   margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--muted);
 }
 
@@ -2671,12 +2826,48 @@ input.task-title[data-saved='true'] {
   font-weight: 500;
 }
 
-/* Whose it is, and where it came from. Both sit in the row's meta line, which
-   is already the place for everything that is true about a task but is not
-   the task. */
-.task-meta-item[data-assignee='true'],
-.task-meta-item[data-from-list='true'] {
+/* Whose it is. Out of the meta line and at the end of the row, because on a
+   shared list it is the one thing on the row that says whether this is yours
+   to do — too consequential to sit in the same grey as the age. */
+.task-assignee {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--selected-border);
+  border-radius: 6px;
+  font-size: 12px;
   color: var(--green-text);
+  white-space: nowrap;
+}
+
+.task-assignee[data-mine='true'] {
+  background: var(--selected-bg);
+}
+
+/* A shared list that has nothing in it yet. The second line is the whole
+   instruction: the bar is up top, and @ is how you hand something over. */
+.shared-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: var(--sp-5) 0;
+  text-align: center;
+}
+
+.shared-empty-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  color: var(--text);
+}
+
+.shared-empty-hint {
+  margin: 0;
+  max-width: 360px;
+  font-size: 14px;
+  color: var(--muted);
 }
 
 /* --- the invitation ------------------------------------------------------- */

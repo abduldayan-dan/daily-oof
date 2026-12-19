@@ -12,8 +12,13 @@ import { formatCompleted, formatDue, isOverdue } from '@/lib/dates'
 import { roastFor, rotOf } from '@/lib/rot'
 import type { Project, Task, TaskNote } from '@/lib/types'
 
+import { PeopleIcon } from './share-panel'
+
 /** Keep in step with the save-flash animation in globals.css. */
 const SAVE_FLASH_MS = 900
+
+/** How long "copied" stays up before the icon comes back. */
+const COPIED_MS = 1500
 
 /**
  * Everything a row needs to know about sharing, in one prop.
@@ -117,9 +122,88 @@ export function TaskRow({
   }, [task.id, task.notes, task.title])
 
   const project = projects.find((p) => p.id === task.project_id)
-  const listName = project?.name ?? null
   const listMembers = shared.membersOf(task.project_id)
   const thread = shared.notesOf(task.id)
+
+  /**
+   * The notes box grows with what is in it.
+   *
+   * A fixed box with its own scrollbar hides the end of what you are writing
+   * behind a second scroll nobody asked for, inside a page that already
+   * scrolls. Height is set from scrollHeight on every change, and — the part
+   * that is easy to forget — once when the row opens, so a task that already
+   * has long notes opens at the right size rather than snapping to it.
+   *
+   * 'auto' first: scrollHeight never shrinks below the height already set, so
+   * without the reset the box could only ever grow.
+   */
+  const notesRef = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const box = notesRef.current
+    if (!box) return
+    box.style.height = 'auto'
+
+    // scrollHeight measures content and padding but not the border, while the
+    // height being set includes it under border-box. Assigning one to the
+    // other loses the border's worth of the last line — two pixels, enough to
+    // shave the descenders and leave a scrollbar that should not exist.
+    const style = getComputedStyle(box)
+    const borders =
+      style.boxSizing === 'border-box'
+        ? parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)
+        : 0
+
+    box.style.height = `${box.scrollHeight + borders}px`
+  }, [notes, expanded])
+
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), COPIED_MS)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  /**
+   * Copy, by whichever route this browser allows.
+   *
+   * The Clipboard API is the right one and is tried first. It is also refused
+   * more often than you would think — an embedded webview, a permissions
+   * policy, an older Safari — and a button that silently does nothing is
+   * worse than no button. So there is a fallback, and "copied" is shown only
+   * when one of the two actually reported success: the point of the label is
+   * that you can stop checking, which makes a false one the one unforgivable
+   * outcome here.
+   */
+  async function copyNotes() {
+    try {
+      await navigator.clipboard.writeText(notes)
+      setCopied(true)
+      return
+    } catch {
+      // Fall through.
+    }
+
+    // A detached textarea rather than the real one: selecting the real one
+    // would move the caret and scroll the page to it.
+    try {
+      const carrier = document.createElement('textarea')
+      carrier.value = notes
+      carrier.setAttribute('readonly', '')
+      carrier.style.position = 'fixed'
+      carrier.style.top = '0'
+      carrier.style.opacity = '0'
+      document.body.appendChild(carrier)
+      carrier.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(carrier)
+      if (ok) setCopied(true)
+    } catch {
+      // Nothing worked. Leave the icon alone and say nothing.
+    }
+  }
+  /** A row in a shared oof says more about itself than a row in your own list. */
+  const inSharedList = Boolean(project?.is_shared)
   /**
    * May you change its words, date or project?
    *
@@ -239,12 +323,22 @@ export function TaskRow({
         )}
 
         <div className="task-meta">
-          {project ? (
+          {/* Named once, and only where it tells you something. This used to
+              render beside a second "from {list}" chip carrying the identical
+              name, so every row in a project said its project twice — and on
+              the project's own page it was saying it a third time, under a
+              heading that already said it. Outside the list it is the useful
+              part of the row, so there it stays. */}
+          {project && shared.showList ? (
             <span className="task-meta-item">
-              <span
-                className="project-dot"
-                data-color={normaliseColor(project.color)}
-              />
+              {inSharedList ? (
+                <PeopleIcon />
+              ) : (
+                <span
+                  className="project-dot"
+                  data-color={normaliseColor(project.color)}
+                />
+              )}
               {project.name}
             </span>
           ) : null}
@@ -258,7 +352,10 @@ export function TaskRow({
           {/* How long it has been left alone. Replaces the old "been here a
               while", which guessed from the due date; this counts the thing
               the brief actually cares about. */}
-          {stage !== 'fresh' ? (
+          {/* On a shared list, always: how long a thing has sat there is the
+              first question somebody else's task raises, and "fresh" is an
+              answer worth giving. Elsewhere it stays quiet until it rots. */}
+          {stage !== 'fresh' || (inSharedList && rotDays >= 1) ? (
             <span
               className="task-meta-item task-age num"
               title={`untouched for ${rotDays} days`}
@@ -279,29 +376,30 @@ export function TaskRow({
             </span>
           ) : null}
 
-          {/* Whose it is. Only ever set on a shared list, so an ordinary
-              project shows nothing here. */}
-          {task.assignee_id ? (
-            <span className="task-meta-item" data-assignee="true">
-              {task.assignee_id === shared.userId
-                ? sharedCopy.assignedToYou
-                : sharedCopy.assignTo(
-                    shared.people.get(task.assignee_id)?.label ??
-                      sharedCopy.assignUnknown,
+          {/* On a shared list, the thread count is a fact about the task and
+              is always worth a word — "no notes" is information when somebody
+              else might have said something. Elsewhere it stays quiet. */}
+          {inSharedList ? (
+            <span className="task-meta-item">
+              {sharedCopy.notesCount(thread.length)}
+            </span>
+          ) : thread.length > 0 && !expanded ? (
+            <span className="task-meta-item">{sharedCopy.notesOpen(thread.length)}</span>
+          ) : null}
+
+          {/* Who wrote it. The point of a shared list is that this is not
+              always you, and on your own lists it always is — so it is shown
+              on one and not the other. */}
+          {inSharedList ? (
+            <span className="task-meta-item">
+              {task.created_by === shared.userId
+                ? sharedCopy.addedByYou
+                : sharedCopy.addedBy(
+                    (task.created_by
+                      ? shared.people.get(task.created_by)?.label
+                      : null) ?? sharedCopy.assignUnknown,
                   )}
             </span>
-          ) : null}
-
-          {/* Which list it came from, for a task sitting in your own today
-              because somebody put your name on it. */}
-          {shared.showList && task.project_id && listName ? (
-            <span className="task-meta-item" data-from-list="true">
-              {sharedCopy.fromList(listName)}
-            </span>
-          ) : null}
-
-          {thread.length > 0 && !expanded ? (
-            <span className="task-meta-item">{sharedCopy.notesOpen(thread.length)}</span>
           ) : null}
         </div>
 
@@ -310,6 +408,21 @@ export function TaskRow({
             only to a mouse. */}
         {roast ? <p className="task-roast">{roast}</p> : null}
       </div>
+
+      {/* Whose it is, set apart from the meta line rather than buried in it.
+          On a shared list this is the single most consequential thing a row
+          says — it is the difference between "somebody should" and "I should"
+          — and it earns its own place at the end of the row. */}
+      {task.assignee_id ? (
+        <span className="task-assignee" data-mine={task.assignee_id === shared.userId ? 'true' : undefined}>
+          {task.assignee_id === shared.userId
+            ? sharedCopy.assignedToYou
+            : `@${
+                shared.people.get(task.assignee_id)?.handle ??
+                sharedCopy.assignUnknown
+              }`}
+        </span>
+      ) : null}
 
       <div className="task-actions">
         {/* Clicking the row already expands it, but nothing said so. An explicit
@@ -362,20 +475,52 @@ export function TaskRow({
 
       {expanded ? (
         <div className="task-editor" onClick={(e) => e.stopPropagation()}>
-          <textarea
-            className="task-notes"
-            data-saved={saved === 'notes' ? 'true' : undefined}
-            disabled={!mayEdit}
-            value={notes}
-            placeholder={captureCopy.notesPlaceholder}
-            aria-label="Notes"
-            onChange={(e) => setNotes(e.target.value)}
-            onBlur={() => {
-              if (notes !== (task.notes ?? '')) {
-                commit('notes', { notes: notes || null })
-              }
-            }}
-          />
+          <div className="task-notes-box">
+            <textarea
+              className="task-notes"
+              ref={notesRef}
+              rows={1}
+              data-saved={saved === 'notes' ? 'true' : undefined}
+              disabled={!mayEdit}
+              value={notes}
+              placeholder={captureCopy.notesPlaceholder}
+              aria-label="Notes"
+              onChange={(e) => setNotes(e.target.value)}
+              onBlur={() => {
+                if (notes !== (task.notes ?? '')) {
+                  commit('notes', { notes: notes || null })
+                }
+              }}
+            />
+
+            {/* Nothing to copy, nothing to press. */}
+            {notes.trim() ? (
+              <button
+                type="button"
+                className="notes-copy"
+                aria-label={sharedCopy.notesCopy}
+                onClick={copyNotes}
+              >
+                {copied ? (
+                  <span className="notes-copied">{sharedCopy.notesCopied}</span>
+                ) : (
+                  <svg
+                    aria-hidden="true"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 14 14"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.2"
+                    strokeLinejoin="round"
+                  >
+                    <rect x="5" y="5" width="7.2" height="7.2" rx="1.6" />
+                    <path d="M9.4 3.4a1.6 1.6 0 0 0-1.6-1.6H3.4a1.6 1.6 0 0 0-1.6 1.6v4.4a1.6 1.6 0 0 0 1.6 1.6" />
+                  </svg>
+                )}
+              </button>
+            ) : null}
+          </div>
 
           <div className="editor-row">
             <select
