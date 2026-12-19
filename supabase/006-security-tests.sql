@@ -208,6 +208,7 @@ declare
   b uuid := '00000000-0000-0000-0000-0000000000bb';
   a_priv uuid := current_setting('test.a_priv')::uuid;
   b_priv uuid := current_setting('test.b_priv')::uuid;
+  n integer;
 begin
   perform pg_temp.impersonate(b);
   perform pg_temp.expect('2. privacy',
@@ -231,6 +232,21 @@ begin
     'A still sees both tasks in the shared list',
     (select count(*) from public.tasks
       where project_id = current_setting('test.shared')::uuid) = 2);
+
+  -- Added after 007. That migration stops `user_id` from granting access to a
+  -- task inside a project, so the only thing left holding a private task open
+  -- to its author is the owner membership row 005 creates for every project.
+  -- If that backfill ever misses one, a person silently loses their own work,
+  -- and this is the check that says so.
+  perform pg_temp.expect('3. privacy',
+    'A can still see its own private tasks',
+    (select count(*) from public.tasks where project_id = a_priv) = 1);
+  with d as (
+    update public.tasks set title = 'still mine'
+     where project_id = a_priv returning 1)
+  select count(*) into n from d;
+  perform pg_temp.expect('3. privacy',
+    'A can still edit its own private task', n = 1);
   perform pg_temp.as_owner();
 end $$;
 
@@ -245,6 +261,7 @@ declare
   b uuid := '00000000-0000-0000-0000-0000000000bb';
   t_by_a uuid := current_setting('test.t_by_a')::uuid;
   t_by_b uuid := current_setting('test.t_by_b')::uuid;
+  n integer;
 begin
   perform pg_temp.impersonate(b);
 
@@ -263,10 +280,10 @@ begin
     pg_temp.refused(format(
       'update public.tasks set due_date = current_date where id = %L', t_by_a)));
 
+  with d as (delete from public.tasks where id = t_by_a returning 1)
+  select count(*) into n from d;
   perform pg_temp.expect('4. member limits',
-    'B cannot delete forever a task A created',
-    (select count(*) from (
-       delete from public.tasks where id = t_by_a returning 1) d) = 0);
+    'B cannot delete forever a task A created', n = 0);
 
   perform pg_temp.expect('4. member limits',
     'B CAN tick a task A created',
@@ -294,6 +311,7 @@ declare
   b uuid := '00000000-0000-0000-0000-0000000000bb';
   c uuid := '00000000-0000-0000-0000-0000000000cc';
   shared uuid := current_setting('test.shared')::uuid;
+  n integer;
 begin
   perform pg_temp.impersonate(b);
 
@@ -303,28 +321,31 @@ begin
       'insert into public.project_members (project_id, invited_email, role, status)
          values (%L, ''c@test.invalid'', ''member'', ''pending'')', shared)));
 
+  with d as (
+    delete from public.project_members
+     where project_id = shared and role = 'owner' returning 1)
+  select count(*) into n from d;
   perform pg_temp.expect('5. admin',
-    'B cannot remove the owner',
-    (select count(*) from (
-       delete from public.project_members
-        where project_id = shared and role = 'owner' returning 1) d) = 0);
+    'B cannot remove the owner', n = 0);
 
+  with d as (
+    update public.projects set name = 'B took this'
+     where id = shared returning 1)
+  select count(*) into n from d;
   perform pg_temp.expect('5. admin',
-    'B cannot rename the list',
-    (select count(*) from (
-       update public.projects set name = 'B took this'
-        where id = shared returning 1) d) = 0);
+    'B cannot rename the list', n = 0);
 
+  with d as (delete from public.projects where id = shared returning 1)
+  select count(*) into n from d;
   perform pg_temp.expect('5. admin',
-    'B cannot delete the list',
-    (select count(*) from (
-       delete from public.projects where id = shared returning 1) d) = 0);
+    'B cannot delete the list', n = 0);
 
+  with d as (
+    update public.project_members set role = 'owner'
+     where project_id = shared and user_id = b returning 1)
+  select count(*) into n from d;
   perform pg_temp.expect('5. admin',
-    'B cannot promote itself to owner',
-    (select count(*) from (
-       update public.project_members set role = 'owner'
-        where project_id = shared and user_id = b returning 1) d) = 0);
+    'B cannot promote itself to owner', n = 0);
 
   perform pg_temp.as_owner();
 end $$;
@@ -454,6 +475,7 @@ declare
   a uuid := '00000000-0000-0000-0000-0000000000aa';
   c uuid := '00000000-0000-0000-0000-0000000000cc';
   shared uuid := current_setting('test.shared')::uuid;
+  n integer;
 begin
   perform pg_temp.impersonate(c);
 
@@ -469,11 +491,12 @@ begin
     (select welcomed_at from public.project_members
       where project_id = shared and user_id = c) is not null);
 
+  with d as (
+    update public.project_members set welcomed_at = null
+     where project_id = shared and user_id = c returning 1)
+  select count(*) into n from d;
   perform pg_temp.expect('9. invitation',
-    'a member cannot clear it to see the invitation again',
-    (select count(*) from (
-       update public.project_members set welcomed_at = null
-        where project_id = shared and user_id = c returning 1) d) = 0);
+    'a member cannot clear it to see the invitation again', n = 0);
 
   perform pg_temp.as_owner();
 
